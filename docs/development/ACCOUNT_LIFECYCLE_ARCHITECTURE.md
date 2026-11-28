@@ -433,3 +433,12 @@ O código atual e a auditoria do PR #5 prevalecem sobre os trechos deste documen
 - **Chaves da Outbox:** `EMAIL_OUTBOX_ENCRYPTION_KEYS` é obrigatório também em desenvolvimento e testes; não existe chave padrão. Cada ambiente deve usar chave aleatória própria de 32 bytes, codificada em base64url e versionada.
 - **SMTP:** STARTTLS e SMTP_SSL usam `ssl.create_default_context()` para validar certificado e hostname. STARTTLS e SSL simultâneos são configuração inválida.
 - **Migrações:** a revisão atual é `f3a4b5c6d7e8`, após `e2f3a4b5c6d7`; ela adiciona o identificador de fencing da lease da Outbox.
+
+## 20. Complemento da Fase 2 — implementação local em auditoria
+
+Este complemento registra decisões da Fase 2 sem reescrever o histórico das fases anteriores. A revisão de head local é documentada nos relatórios da Fase 2; as revisões `a4b5c6d7e8f9` e `b5c6d7e8f9a0` ainda precisam de validação em `vaganexo_migration_test`.
+
+- **Cadastro sem credencial provisória:** cadastro público recebe somente e-mail e deixa `password_hash` nulo em `pending_verification`. A confirmação explícita de posse do e-mail exige `new_password`, calcula Argon2id e ativa a conta atomicamente. Um hash legado de conta pendente é substituído durante a confirmação.
+- **Contas verificadas pelo fluxo anterior:** `b5c6d7e8f9a0` marca para redefinição as contas ativas com `email_verified_at` preenchido e revoga suas sessões. Login e leitura de sessão protegida são negados até o reset por e-mail limpar a flag.
+- **Downgrade seguro:** a revisão de remediação recusa downgrade se ainda existirem contas sem senha ou contas com reset obrigatório, evitando restaurar a possibilidade de autenticação por credenciais potencialmente escolhidas por terceiros.
+- **Trabalho de auditoria:** a reprodução dinâmica de concorrência e os testes de integração PostgreSQL permanecem pendentes enquanto o serviço local não estiver disponível. O relatório de segurança diferencia essas limitações de achados confirmados por inspeção.
