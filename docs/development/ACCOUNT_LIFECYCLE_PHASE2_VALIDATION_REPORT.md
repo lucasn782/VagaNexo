@@ -118,4 +118,6 @@ Os resultados desta seção substituem os pendentes da execução anterior.
 O teste concorrente novo usa barreira entre dois workers, sessions e conexões reais ao PostgreSQL; uma única troca de senha é aceita, a concorrente é rejeitada e somente a sessão rotacionada continua ativa. A evidência cobre a corrida entre duas alterações, não testes de carga ou concorrência distribuída em produção.
 
 **Estado do achado PH2-SEC-001:** CLOSED para as condições de pre-hijacking e remediação verificadas pela integração e migração.
-**Classificação global:** AUDITED WITH PENDING PUBLICATION até conclusão de commits, push, PR e CI remoto do head final.
+**Publicação/CI (28/11/2026):** commits `4ee29b3`, `8424e64`, `f965f00`; branch publicada; PR [#6](https://github.com/lucasn782/VagaNexo/pull/6) aberto contra `main`, não merged. Run 46203425647 (CI #28) passou com jobs Linux/PostgreSQL 17 + Redis 7, Windows e Frontend, no head `f965f00452bc32dccab53945bb1e0cef5cad32a1`. Como esta atualização documental produzirá novo SHA, a CI do novo head ainda precisa concluir para fechar o critério remoto.
+
+**Classificação global:** AUDITED WITH PENDING CI do head atualizado. PH2-SEC-001 está fechado para o escopo validado; não é declaração de prontidão para produção.

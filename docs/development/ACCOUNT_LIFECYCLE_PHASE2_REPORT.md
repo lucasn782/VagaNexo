@@ -80,3 +80,12 @@ Esta seção prevalece sobre os estados históricos acima. A auditoria inicial f
 - Hashes PR4/PR5 foram preservados. Branch ainda requer commits, publicação, PR e CI correspondente ao head final; merge não executado.
 
 **Classificação atual:** AUDITED WITH PENDING PUBLICATION. Não é declaração de prontidão de produção. O guia `ACCOUNT_LIFECYCLE_PHASE2_REMEDIATION_GUIDE.md` documenta impactos, pré-condições, backup, rollback e monitoramento da migração; nenhuma operação foi executada em produção.
+
+## Publicação e CI — atualização 28/11/2026
+
+- Commits organizados: `4ee29b3` (backend, migrações e testes), `8424e64` (frontend) e `f965f00` (documentação).
+- Branch publicada: `feat/account-lifecycle-security-phase2`; head no momento desta atualização: `f965f00452bc32dccab53945bb1e0cef5cad32a1`.
+- Pull Request aberto: [#6](https://github.com/lucasn782/VagaNexo/pull/6), base `main`, head acima, estado aberto e não merged.
+- CI run **46203425647** / run #28, evento `pull_request`, head `f965f00452bc32dccab53945bb1e0cef5cad32a1`: **success**. Jobs Linux/PostgreSQL 17 + Redis 7, Windows filesystem/unit e Frontend Next.js/TypeScript/ESLint concluíram success. [Detalhes do run](https://github.com/lucasn782/VagaNexo/actions/runs/46203425647).
+- Esta atualização documental cria um novo commit depois desse run; portanto, o run #28 não valida o head que incluir esta atualização. A CI do novo head precisa ser consultada antes de declarar CI final aprovado.
+- O PR segue aberto para revisão independente. Merge não executado; nenhuma declaração de prontidão para produção.

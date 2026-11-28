@@ -127,4 +127,4 @@ Esta seção substitui os estados pendentes acima onde apresenta evidência post
 - `uv audit`: exit 0, 131 pacotes resolvidos, “no known vulnerabilities” e sem status adverso. `npm audit --offline --omit=dev --audit-level=high`: exit 0, zero vulnerabilidades. Esses resultados refletem os lockfiles/escopo consultados; não são garantia permanente nem cobrem dependências transitivas de produção fora do lock.
 - `gitleaks`, `detect-secrets` e `semgrep` não estão instalados. Revisão manual do diff e varredura local de padrões de credenciais de alta confiança não encontrou correspondências nos arquivos alterados/não rastreados; isso não equivale a scanner abrangente.
 
-**Classificação da auditoria local:** AUDITED WITH PENDING PUBLICATION enquanto commits, push, PR e CI do SHA final não estiverem concluídos.
+**Classificação da auditoria local:** PH2-SEC-001 CLOSED. A branch foi publicada e o PR #6 está aberto; run 46203425647 passou para o head `f965f00452bc32dccab53945bb1e0cef5cad32a1`. A atualização deste relatório gera novo head; a CI precisa passar novamente para esse novo SHA antes da revisão considerar o head atual validado.
