@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,8 @@ export default function VerifyEmailPage() {
   // on mount; never persisted to localStorage/sessionStorage or consumed on GET.
   const [token, setToken] = useState<string | null>(null);
   const [verified, setVerified] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,17 +25,24 @@ export default function VerifyEmailPage() {
     }
   }, []);
 
-  async function handleConfirm() {
+  async function handleConfirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!token) {
       setError("Verification token is missing or invalid.");
+      return;
+    }
+    if (password !== confirmation) {
+      setError("The passwords do not match.");
       return;
     }
     setError(null);
     setSubmitting(true);
     try {
-      await verifyEmailRequest(token);
+      await verifyEmailRequest(token, password);
       setVerified(true);
       setToken(null);
+      setPassword("");
+      setConfirmation("");
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -54,8 +63,8 @@ export default function VerifyEmailPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {verified
-              ? "Your email address has been verified. You can now sign in."
-              : "Confirm below to activate your VagaNexo AI account."}
+              ? "Your email address has been verified and your password is set. You can now sign in."
+              : "Choose your password after confirming that you own this email address."}
           </p>
         </div>
 
@@ -70,14 +79,39 @@ export default function VerifyEmailPage() {
             Continue to sign in
           </Link>
         ) : token ? (
-          <Button
-            type="button"
-            className="w-full"
-            disabled={submitting}
-            onClick={() => void handleConfirm()}
-          >
-            {submitting ? "Verifying..." : "Confirm email address"}
-          </Button>
+          <form onSubmit={(event) => void handleConfirm(event)} className="space-y-4">
+            <label className="block space-y-1.5 text-sm font-medium" htmlFor="new-password">
+              Password
+              <input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={256}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="block space-y-1.5 text-sm font-medium" htmlFor="confirm-password">
+              Confirm password
+              <input
+                id="confirm-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={256}
+                required
+                value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 font-normal"
+              />
+            </label>
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? "Verifying..." : "Confirm email and set password"}
+            </Button>
+          </form>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">

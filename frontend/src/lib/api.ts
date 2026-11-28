@@ -15,6 +15,16 @@ export interface CandidateProfileSummary {
   professional_headline: string | null;
 }
 
+export interface AuthSessionSummary {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  is_current: boolean;
+  ip_prefix: string | null;
+  user_agent_summary: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -66,6 +76,8 @@ const PUBLIC_AUTH_MUTATIONS = new Set([
   "/api/v1/auth/register",
   "/api/v1/auth/verify-email",
   "/api/v1/auth/resend-verification",
+  "/api/v1/auth/forgot-password",
+  "/api/v1/auth/reset-password",
 ]);
 
 export async function apiRequest<T>(
@@ -162,22 +174,20 @@ export async function fetchOwnedProfiles(): Promise<CandidateProfileSummary[]> {
   });
 }
 
-export async function registerRequest(
-  email: string,
-  password: string,
-): Promise<{ detail: string }> {
+export async function registerRequest(email: string): Promise<{ detail: string }> {
   return apiRequest<{ detail: string }>("/api/v1/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email }),
   });
 }
 
 export async function verifyEmailRequest(
   token: string,
+  newPassword: string,
 ): Promise<{ detail: string }> {
   return apiRequest<{ detail: string }>("/api/v1/auth/verify-email", {
     method: "POST",
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, new_password: newPassword }),
   });
 }
 
@@ -187,5 +197,55 @@ export async function resendVerificationRequest(
   return apiRequest<{ detail: string }>("/api/v1/auth/resend-verification", {
     method: "POST",
     body: JSON.stringify({ email }),
+  });
+}
+
+export async function forgotPasswordRequest(email: string): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>("/api/v1/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPasswordRequest(
+  token: string,
+  newPassword: string,
+): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>("/api/v1/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}
+
+export async function changePasswordRequest(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const result = await apiRequest<{ detail: string; csrf_token: string }>(
+    "/api/v1/auth/change-password",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    },
+  );
+  inMemoryCsrfToken = result.csrf_token;
+}
+
+export async function fetchAuthSessions(): Promise<AuthSessionSummary[]> {
+  return apiRequest<AuthSessionSummary[]>("/api/v1/auth/sessions", { method: "GET" });
+}
+
+export async function revokeAuthSession(sessionId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function revokeOtherAuthSessions(): Promise<{ revoked_count: number }> {
+  return apiRequest<{ revoked_count: number }>("/api/v1/auth/sessions/revoke-others", {
+    method: "POST",
   });
 }

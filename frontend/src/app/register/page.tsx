@@ -9,8 +9,6 @@ import { ApiError, registerRequest } from "@/lib/api";
 export default function RegisterPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -18,14 +16,9 @@ export default function RegisterPage() {
     event.preventDefault();
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
     setSubmitting(true);
     try {
-      await registerRequest(email, password);
+      await registerRequest(email);
       router.push("/verification-sent");
     } catch (err) {
       if (err instanceof ApiError) {
@@ -72,46 +65,6 @@ export default function RegisterPage() {
               onChange={(event) => setEmail(event.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
               placeholder="you@example.com"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-foreground"
-            >
-              Password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="confirm-password"
-              className="block text-sm font-medium text-foreground"
-            >
-              Confirm password
-            </label>
-            <input
-              id="confirm-password"
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              required
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
             />
           </div>
 

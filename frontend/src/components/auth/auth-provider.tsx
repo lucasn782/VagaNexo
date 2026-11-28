@@ -32,6 +32,8 @@ const PUBLIC_ROUTES = new Set([
   "/register",
   "/verify-email",
   "/verification-sent",
+  "/forgot-password",
+  "/reset-password",
 ]);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {

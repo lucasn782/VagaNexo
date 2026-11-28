@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
@@ -56,9 +57,14 @@ export default function Home() {
             Signed in as {user.email}
           </p>
         </div>
-        <Button variant="outline" onClick={() => void logout()}>
-          Sign out
-        </Button>
+        <div className="flex items-center gap-3">
+          <Link href="/settings/security" className="text-sm underline">
+            Security settings
+          </Link>
+          <Button variant="outline" onClick={() => void logout()}>
+            Sign out
+          </Button>
+        </div>
       </header>
 
       <section className="space-y-3">
