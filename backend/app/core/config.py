@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     auth_resend_rate_limit_window_seconds: int = 900
     auth_general_rate_limit_max_attempts: int = 60
     auth_general_rate_limit_window_seconds: int = 60
+    auth_password_reset_ttl_minutes: int = 45
+    auth_sensitive_rate_limit_max_attempts: int = 10
+    auth_password_reset_rate_limit_max_attempts: int = 3
+    auth_sensitive_rate_limit_window_seconds: int = 900
+    auth_session_last_seen_update_seconds: int = 60
+    auth_session_retention_days: int = 30
+    auth_action_token_retention_days: int = 30
+    auth_email_outbox_retention_days: int = 30
+    auth_cleanup_batch_size: int = 1000
     auth_trusted_proxies: list[str] = []
 
     # Account lifecycle tokens, transactional email, and outbox encryption

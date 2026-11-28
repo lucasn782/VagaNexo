@@ -31,10 +31,14 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "OR (status <> 'active' AND is_active = false)",
             name="status_matches_is_active",
         ),
+        CheckConstraint(
+            "status = 'pending_verification' OR password_hash IS NOT NULL",
+            name="verified_accounts_require_password",
+        ),
     )
 
     email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
@@ -50,6 +54,16 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    password_reset_required: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
     )
 
     profiles: Mapped[list[CandidateProfile]] = relationship(

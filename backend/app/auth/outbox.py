@@ -9,7 +9,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app.auth.email_provider import EmailDeliveryError, EmailProvider, render_verification_email
+from app.auth.email_provider import (
+    EmailDeliveryError,
+    EmailProvider,
+    render_password_changed_email,
+    render_password_reset_email,
+    render_verification_email,
+)
 from app.auth.exceptions import OutboxEncryptionError
 from app.auth.outbox_crypto import OutboxCrypto
 from app.auth.security import hash_token
@@ -38,12 +44,65 @@ class EmailOutboxService:
         raw_token: str,
         settings: Settings | None = None,
     ) -> EmailOutbox:
+        return EmailOutboxService._enqueue(
+            session,
+            user_id=user_id,
+            recipient_email=recipient_email,
+            template_name="email_verification",
+            payload={"token": raw_token},
+            settings=settings,
+        )
+
+    @staticmethod
+    def enqueue_password_reset_email(
+        session: Session,
+        *,
+        user_id: uuid.UUID,
+        recipient_email: str,
+        raw_token: str,
+        settings: Settings | None = None,
+    ) -> EmailOutbox:
+        return EmailOutboxService._enqueue(
+            session,
+            user_id=user_id,
+            recipient_email=recipient_email,
+            template_name="password_reset",
+            payload={"token": raw_token},
+            settings=settings,
+        )
+
+    @staticmethod
+    def enqueue_password_changed_email(
+        session: Session,
+        *,
+        user_id: uuid.UUID,
+        recipient_email: str,
+        settings: Settings | None = None,
+    ) -> EmailOutbox:
+        return EmailOutboxService._enqueue(
+            session,
+            user_id=user_id,
+            recipient_email=recipient_email,
+            template_name="password_changed",
+            payload={},
+            settings=settings,
+        )
+
+    @staticmethod
+    def _enqueue(
+        session: Session,
+        *,
+        user_id: uuid.UUID,
+        recipient_email: str,
+        template_name: str,
+        payload: dict[str, str],
+        settings: Settings | None,
+    ) -> EmailOutbox:
         current = settings or get_settings()
         crypto = OutboxCrypto.from_settings(current)
         outbox_id = uuid.uuid4()
-        template_name = "email_verification"
         encrypted = crypto.encrypt_payload(
-            {"token": raw_token},
+            payload,
             outbox_id=str(outbox_id),
             template_name=template_name,
         )
@@ -217,13 +276,11 @@ class EmailOutboxService:
                 template_name=entry.template_name,
             )
             raw_token = payload.get("token")
-            if not raw_token:
+            if entry.template_name in {"email_verification", "password_reset"} and not raw_token:
                 raise OutboxEncryptionError("missing token in decrypted outbox payload")
 
             # Hold the account row lock through delivery. Issuance and token
-            # consumption use the same User -> ActionToken lock order, so a
-            # revoked, consumed, expired, or no-longer-pending message cannot
-            # be sent after its purpose has ended.
+            # consumption use the same User -> ActionToken lock order.
             user = session.scalar(
                 select(User)
                 .where(User.id == entry.user_id)
@@ -231,21 +288,34 @@ class EmailOutboxService:
                 .execution_options(populate_existing=True)
             )
             token_is_current = False
-            if user is not None and user.status == AccountStatus.PENDING_VERIFICATION.value:
-                token_is_current = (
-                    session.scalar(
-                        select(AccountActionToken.id).where(
-                            AccountActionToken.user_id == user.id,
-                            AccountActionToken.purpose
-                            == ActionTokenPurpose.EMAIL_VERIFICATION.value,
-                            AccountActionToken.token_hash == hash_token(raw_token),
-                            AccountActionToken.consumed_at.is_(None),
-                            AccountActionToken.revoked_at.is_(None),
-                            AccountActionToken.expires_at > _utcnow(),
-                        )
-                    )
-                    is not None
+            if entry.template_name == "password_changed":
+                token_is_current = user is not None
+            elif entry.template_name in {"email_verification", "password_reset"}:
+                expected_status = (
+                    AccountStatus.PENDING_VERIFICATION.value
+                    if entry.template_name == "email_verification"
+                    else AccountStatus.ACTIVE.value
                 )
+                expected_purpose = (
+                    ActionTokenPurpose.EMAIL_VERIFICATION.value
+                    if entry.template_name == "email_verification"
+                    else ActionTokenPurpose.PASSWORD_RESET.value
+                )
+                if user is not None and user.status == expected_status:
+                    assert raw_token is not None
+                    token_is_current = (
+                        session.scalar(
+                            select(AccountActionToken.id).where(
+                                AccountActionToken.user_id == user.id,
+                                AccountActionToken.purpose == expected_purpose,
+                                AccountActionToken.token_hash == hash_token(raw_token),
+                                AccountActionToken.consumed_at.is_(None),
+                                AccountActionToken.revoked_at.is_(None),
+                                AccountActionToken.expires_at > _utcnow(),
+                            )
+                        )
+                        is not None
+                    )
             if not token_is_current:
                 result = session.execute(
                     update(EmailOutbox)
@@ -259,7 +329,7 @@ class EmailOutboxService:
                         locked_at=None,
                         lock_expires_at=None,
                         claim_token=None,
-                        last_error="verification message is no longer eligible",
+                        last_error="account action message is no longer eligible",
                         encrypted_payload=None,
                         payload_key_version=None,
                     )
@@ -267,12 +337,26 @@ class EmailOutboxService:
                 session.commit()
                 return False
 
-            message = render_verification_email(
-                recipient_email=entry.recipient_email,
-                raw_token=raw_token,
-                base_url=settings.app_public_base_url,
-                ttl_hours=settings.email_verification_ttl_hours,
-            )
+            if entry.template_name == "email_verification":
+                assert raw_token is not None
+                message = render_verification_email(
+                    recipient_email=entry.recipient_email,
+                    raw_token=raw_token,
+                    base_url=settings.app_public_base_url,
+                    ttl_hours=settings.email_verification_ttl_hours,
+                )
+            elif entry.template_name == "password_reset":
+                assert raw_token is not None
+                message = render_password_reset_email(
+                    recipient_email=entry.recipient_email,
+                    raw_token=raw_token,
+                    base_url=settings.app_public_base_url,
+                    ttl_minutes=settings.auth_password_reset_ttl_minutes,
+                )
+            elif entry.template_name == "password_changed":
+                message = render_password_changed_email(recipient_email=entry.recipient_email)
+            else:
+                raise OutboxEncryptionError("unsupported email template")
             provider.send(message)
         except (EmailDeliveryError, OutboxEncryptionError) as exc:
             cls._mark_failed(

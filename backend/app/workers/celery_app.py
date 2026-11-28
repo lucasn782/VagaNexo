@@ -9,7 +9,7 @@ def create_celery() -> Celery:
         "vaganexo",
         broker=settings.celery_broker_url,
         backend=settings.celery_result_backend,
-        include=["app.workers.email_tasks"],
+        include=["app.workers.email_tasks", "app.workers.maintenance_tasks"],
     )
 
 
@@ -21,6 +21,10 @@ celery_app.conf.update(
         "sweep-email-outbox-every-minute": {
             "task": "app.workers.email_tasks.sweep_email_outbox",
             "schedule": 60.0,
+        },
+        "purge-expired-auth-data-daily": {
+            "task": "app.workers.maintenance_tasks.purge_expired_auth_data",
+            "schedule": 86400.0,
         },
     },
 )

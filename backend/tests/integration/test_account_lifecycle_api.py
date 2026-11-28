@@ -44,9 +44,16 @@ def test_registration_verification_and_login_flow(
     monkeypatch,
 ) -> None:
     settings = _enable_registration(monkeypatch)
+    legacy_registration = unauthenticated_client.post(
+        "/api/v1/auth/register",
+        json={"email": "  New.User@Example.com ", "password": "AttackerPassword123!"},
+    )
+    assert legacy_registration.status_code == 422
+    assert db_session.scalar(select(User).where(User.email == "new.user@example.com")) is None
+
     response = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "  New.User@Example.com ", "password": "GoodPassword123!"},
+        json={"email": "  New.User@Example.com "},
     )
     assert response.status_code == 202
     assert "eligible" in response.json()["detail"]
@@ -55,6 +62,7 @@ def test_registration_verification_and_login_flow(
     assert user is not None
     assert user.status == "pending_verification"
     assert user.is_active is False
+    assert user.password_hash is None
     assert user.email_verified_at is None
     assert (
         unauthenticated_client.post(
@@ -83,23 +91,78 @@ def test_registration_verification_and_login_flow(
     assert unauthenticated_client.get(f"/api/v1/auth/verify-email?token={token}").status_code == 405
     db_session.refresh(token_row)
     assert token_row.consumed_at is None
-    verified = unauthenticated_client.post("/api/v1/auth/verify-email", json={"token": token})
+    verified = unauthenticated_client.post(
+        "/api/v1/auth/verify-email",
+        json={"token": token, "new_password": "OwnerPassword456!"},
+    )
     assert verified.status_code == 200, verified.text
     db_session.refresh(user)
     assert user.status == "active"
     assert user.is_active is True
+    assert user.password_hash is not None
     assert user.email_verified_at is not None
 
     login = unauthenticated_client.post(
         "/api/v1/auth/login",
-        json={"email": user.email, "password": "GoodPassword123!"},
+        json={"email": user.email, "password": "OwnerPassword456!"},
     )
     assert login.status_code == 200, login.text
     assert login.json()["user"]["status"] == "active"
+    attacker_login = unauthenticated_client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": "AttackerPassword123!"},
+    )
+    assert attacker_login.status_code == 401
     assert (
-        unauthenticated_client.post("/api/v1/auth/verify-email", json={"token": token}).status_code
+        unauthenticated_client.post(
+            "/api/v1/auth/verify-email",
+            json={"token": token, "new_password": "AnotherOwnerPassword789!"},
+        ).status_code
         == 400
     )
+
+
+def test_email_verification_replaces_password_on_legacy_pending_account(
+    unauthenticated_client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    _enable_registration(monkeypatch)
+    from app.auth.security import hash_password
+    from app.auth.tokens import ActionTokenService
+    from app.models.enums import AccountStatus
+
+    user = User(
+        email="legacy-pending@example.com",
+        password_hash=hash_password("LegacySubmitterPassword123!"),
+        status=AccountStatus.PENDING_VERIFICATION.value,
+        is_active=False,
+    )
+    db_session.add(user)
+    db_session.flush()
+    _, raw_token = ActionTokenService.issue_token(
+        db_session,
+        user_id=user.id,
+        purpose=ActionTokenPurpose.EMAIL_VERIFICATION,
+        ttl=timedelta(hours=1),
+    )
+    db_session.commit()
+
+    response = unauthenticated_client.post(
+        "/api/v1/auth/verify-email",
+        json={"token": raw_token, "new_password": "MailboxOwnerPassword456!"},
+    )
+    assert response.status_code == 200, response.text
+    legacy_login = unauthenticated_client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": "LegacySubmitterPassword123!"},
+    )
+    owner_login = unauthenticated_client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": "MailboxOwnerPassword456!"},
+    )
+    assert legacy_login.status_code == 401
+    assert owner_login.status_code == 200
 
 
 def test_only_one_concurrent_transaction_can_consume_a_token(
@@ -161,7 +224,7 @@ def test_expired_outbox_lease_cannot_be_finalized_by_old_worker(
     settings = _enable_registration(monkeypatch)
     response = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "outbox-race@example.com", "password": "GoodPassword123!"},
+        json={"email": "outbox-race@example.com"},
     )
     assert response.status_code == 202
     from app.models.email_outbox import EmailOutbox
@@ -216,7 +279,7 @@ def test_revoked_verification_outbox_message_is_discarded(
     settings = _enable_registration(monkeypatch)
     response = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "revoked-outbox@example.com", "password": "GoodPassword123!"},
+        json={"email": "revoked-outbox@example.com"},
     )
     assert response.status_code == 202
     user = db_session.scalar(select(User).where(User.email == "revoked-outbox@example.com"))
@@ -259,7 +322,7 @@ def test_two_workers_cannot_claim_the_same_outbox_message_concurrently(
     settings = _enable_registration(monkeypatch)
     response = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "claim-race@example.com", "password": "GoodPassword123!"},
+        json={"email": "claim-race@example.com"},
     )
     assert response.status_code == 202
     entry = db_session.scalar(
@@ -293,7 +356,7 @@ def test_sweeper_delivers_current_message_and_clears_payload(
     settings = _enable_registration(monkeypatch)
     response = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "sweeper@example.com", "password": "GoodPassword123!"},
+        json={"email": "sweeper@example.com"},
     )
     assert response.status_code == 202
     entry = db_session.scalar(
@@ -333,10 +396,7 @@ def test_outbox_failure_retries_then_clears_terminal_payload(
     )
     response = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={
-            "email": f"outbox-failure-{max_attempts}@example.com",
-            "password": "GoodPassword123!",
-        },
+        json={"email": f"outbox-failure-{max_attempts}@example.com"},
     )
     assert response.status_code == 202
     entry = db_session.scalar(
@@ -369,7 +429,7 @@ def test_registration_disabled_and_duplicate_are_generic(
     monkeypatch.setattr("app.auth.service.get_settings", lambda: settings)
     disabled = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "disabled@example.com", "password": "GoodPassword123!"},
+        json={"email": "disabled@example.com"},
     )
     assert disabled.status_code == 403
 
@@ -379,7 +439,7 @@ def test_registration_disabled_and_duplicate_are_generic(
     AuthService(db_session).create_user(email="exists@example.com", password="GoodPassword123!")
     duplicate = unauthenticated_client.post(
         "/api/v1/auth/register",
-        json={"email": "exists@example.com", "password": "GoodPassword123!"},
+        json={"email": "exists@example.com"},
     )
     assert duplicate.status_code == 202
     assert duplicate.json() == {

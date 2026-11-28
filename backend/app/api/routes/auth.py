@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.auth.dependencies import (
     ActiveUserDep,
@@ -17,12 +19,18 @@ from app.core.config import Settings, get_settings
 from app.models.auth_session import AuthSession
 from app.models.user import User
 from app.schemas.auth import (
+    AuthSessionResponse,
+    ChangePasswordRequest,
     CSRFResponse,
+    ForgotPasswordRequest,
     GenericMessageResponse,
     LoginRequest,
     LoginResponse,
+    PasswordChangedResponse,
     RegisterRequest,
     ResendVerificationRequest,
+    ResetPasswordRequest,
+    RevokeSessionsResponse,
     UserPublicResponse,
     VerifyEmailRequest,
 )
@@ -75,6 +83,29 @@ def _client_ip(request: Request, settings: Settings | None = None) -> str:
     return peer_ip
 
 
+def _session_metadata(request: Request) -> tuple[str | None, str | None]:
+    settings = get_settings()
+    try:
+        address = ipaddress.ip_address(_client_ip(request, settings))
+        prefix = 24 if address.version == 4 else 64
+        ip_prefix = str(ipaddress.ip_network(f"{address}/{prefix}", strict=False))
+    except ValueError:
+        ip_prefix = None
+    user_agent = request.headers.get("user-agent", "")
+    summary = "".join(char for char in user_agent if char >= " " and char != "\x7f")[:160]
+    return ip_prefix, summary or None
+
+
+def _check_general_rate_limit(auth_service: AuthServiceDep, request: Request) -> None:
+    settings = get_settings()
+    auth_service.rate_limiter.check_rate_limit(
+        scope="general_auth",
+        key_value=_client_ip(request),
+        max_attempts=settings.auth_general_rate_limit_max_attempts,
+        window_seconds=settings.auth_general_rate_limit_window_seconds,
+    )
+
+
 @router.post(
     "/login",
     response_model=LoginResponse,
@@ -87,10 +118,13 @@ def login(
     auth_service: AuthServiceDep,
 ) -> LoginResponse:
     validate_origin(request)
+    ip_prefix, user_agent_summary = _session_metadata(request)
     user, raw_session_token, raw_csrf_token = auth_service.authenticate(
         email=payload.email,
         password=payload.password,
         client_ip=_client_ip(request),
+        ip_prefix=ip_prefix,
+        user_agent_summary=user_agent_summary,
     )
     settings = get_settings()
     _set_session_cookie(response, raw_session_token, settings)
@@ -120,7 +154,6 @@ def register(
     validate_origin(request)
     auth_service.register_public_user(
         email=payload.email,
-        password=payload.password,
         client_ip=_client_ip(request),
     )
     return GenericMessageResponse(
@@ -142,9 +175,10 @@ def verify_email(
     validate_origin(request)
     auth_service.verify_email(
         raw_token=payload.token,
+        new_password=payload.new_password,
         client_ip=_client_ip(request),
     )
-    return GenericMessageResponse(detail="email address verified")
+    return GenericMessageResponse(detail="email address verified; password set")
 
 
 @router.post(
@@ -166,6 +200,142 @@ def resend_verification(
     return GenericMessageResponse(
         detail="if the account is pending verification, a verification email will be sent shortly"
     )
+
+
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=GenericMessageResponse,
+    summary="Request a password reset email without revealing account existence",
+)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    auth_service: AuthServiceDep,
+) -> GenericMessageResponse:
+    validate_origin(request)
+    auth_service.request_password_reset(email=payload.email, client_ip=_client_ip(request))
+    return GenericMessageResponse(
+        detail="if the account is eligible, password reset instructions will be sent shortly"
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=GenericMessageResponse,
+    summary="Consume a single-use password reset token",
+)
+def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    response: Response,
+    auth_service: AuthServiceDep,
+) -> GenericMessageResponse:
+    validate_origin(request)
+    auth_service.reset_password(
+        raw_token=payload.token,
+        new_password=payload.new_password,
+        client_ip=_client_ip(request),
+    )
+    _clear_session_cookie(response, get_settings())
+    return GenericMessageResponse(detail="password reset; sign in with your new password")
+
+
+@router.post(
+    "/change-password",
+    response_model=PasswordChangedResponse,
+    summary="Change password and rotate the current session",
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    session_and_user: Annotated[tuple[AuthSession, User], Depends(require_csrf)],
+    auth_service: AuthServiceDep,
+) -> PasswordChangedResponse:
+    _check_general_rate_limit(auth_service, request)
+    current_session, user = session_and_user
+    ip_prefix, user_agent_summary = _session_metadata(request)
+    raw_session_token, csrf_token = auth_service.change_password(
+        user_id=user.id,
+        current_session=current_session,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+        ip_prefix=ip_prefix,
+        user_agent_summary=user_agent_summary,
+    )
+    _set_session_cookie(response, raw_session_token, get_settings())
+    return PasswordChangedResponse(
+        detail="password changed",
+        csrf_token=csrf_token,
+    )
+
+
+@router.get(
+    "/sessions",
+    response_model=list[AuthSessionResponse],
+    summary="List the current user's active sessions",
+)
+def list_sessions(
+    request: Request,
+    session_and_user: Annotated[tuple[AuthSession, User], Depends(get_current_session_and_user)],
+    auth_service: AuthServiceDep,
+) -> list[AuthSessionResponse]:
+    _check_general_rate_limit(auth_service, request)
+    current_session, user = session_and_user
+    return [
+        AuthSessionResponse(
+            id=item.id,
+            created_at=item.created_at,
+            last_seen_at=item.last_seen_at,
+            expires_at=item.expires_at,
+            is_current=item.id == current_session.id,
+            ip_prefix=item.ip_prefix,
+            user_agent_summary=item.user_agent_summary,
+        )
+        for item in auth_service.list_active_sessions(user_id=user.id)
+    ]
+
+
+@router.post(
+    "/sessions/revoke-others",
+    response_model=RevokeSessionsResponse,
+    summary="Revoke every active session except the current one",
+)
+def revoke_other_sessions(
+    request: Request,
+    session_and_user: Annotated[tuple[AuthSession, User], Depends(require_csrf)],
+    auth_service: AuthServiceDep,
+) -> RevokeSessionsResponse:
+    _check_general_rate_limit(auth_service, request)
+    current_session, user = session_and_user
+    count = auth_service.revoke_other_sessions(
+        user_id=user.id,
+        current_session_id=current_session.id,
+    )
+    return RevokeSessionsResponse(revoked_count=count)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Revoke one session owned by the current user",
+)
+def revoke_session(
+    session_id: UUID,
+    request: Request,
+    session_and_user: Annotated[tuple[AuthSession, User], Depends(require_csrf)],
+    auth_service: AuthServiceDep,
+) -> Response:
+    _check_general_rate_limit(auth_service, request)
+    current_session, user = session_and_user
+    if not auth_service.revoke_owned_session(user_id=user.id, session_id=session_id):
+        raise HTTPException(status_code=404, detail="session not found")
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    if session_id == current_session.id:
+        _clear_session_cookie(response, get_settings())
+    return response
 
 
 @router.post(

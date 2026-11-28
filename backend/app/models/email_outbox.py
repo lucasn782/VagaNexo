@@ -19,6 +19,7 @@ class EmailOutbox(UUIDPrimaryKeyMixin, Base):
         Index("ix_email_outbox_status_available_at", "status", "available_at"),
         Index("ix_email_outbox_lock_expires_at", "lock_expires_at"),
         Index("ix_email_outbox_user_id", "user_id"),
+        Index("ix_email_outbox_status_created_at", "status", "created_at"),
     )
 
     user_id: Mapped[uuid.UUID | None] = mapped_column(

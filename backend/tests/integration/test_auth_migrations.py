@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 
 import psycopg
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
@@ -103,7 +104,16 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
                 {"sid": session_id, "uid": user_id, "th": "a" * 64, "ch": "b" * 64},
             )
 
-        # 2. Upgrade through account lifecycle and verify the legacy mapping.
+        # 2. Upgrade through the pre-hardening lifecycle revision and mark one
+        # previously email-verified user for a required credential reset.
+        with engine.begin() as conn:
+            config.attributes["connection"] = conn
+            command.upgrade(config, "f3a4b5c6d7e8")
+            conn.execute(
+                text("UPDATE users SET email_verified_at = now() WHERE id = :id"),
+                {"id": user_id},
+            )
+
         with engine.begin() as conn:
             config.attributes["connection"] = conn
             command.upgrade(config, "head")
@@ -116,6 +126,24 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
             "account_action_tokens",
             "email_outbox",
         }.issubset(tables)
+        with engine.connect() as conn:
+            user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+            password_column = next(
+                column
+                for column in inspect(engine).get_columns("users")
+                if column["name"] == "password_hash"
+            )
+            assert password_column["nullable"] is True
+            assert "password_reset_required" in user_columns
+            session_columns = {
+                column["name"] for column in inspect(engine).get_columns("auth_sessions")
+            }
+            assert "password_changed_at" in user_columns
+            assert {"ip_prefix", "user_agent_summary"}.issubset(session_columns)
+            session_indexes = {
+                index["name"] for index in inspect(engine).get_indexes("auth_sessions")
+            }
+            assert "ix_auth_sessions_user_revoked_expires" in session_indexes
 
         with engine.connect() as conn:
             status_map = dict(conn.execute(text("SELECT email, status FROM users")).fetchall())
@@ -127,7 +155,50 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
                 conn.execute(
                     text("SELECT count(*) FROM users WHERE email_verified_at IS NOT NULL")
                 ).scalar_one()
-                == 0
+                == 1
+            )
+            assert (
+                conn.execute(
+                    text("SELECT password_reset_required FROM users WHERE id = :id"),
+                    {"id": user_id},
+                ).scalar_one()
+                is True
+            )
+            assert (
+                conn.execute(
+                    text("SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE id = :id"),
+                    {"id": session_id},
+                ).scalar_one()
+                is True
+            )
+
+        pending_id = uuid.uuid4()
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, status, is_active) "
+                    "VALUES (:id, 'pending@example.com', NULL, 'pending_verification', false)"
+                ),
+                {"id": pending_id},
+            )
+
+        with engine.begin() as conn:
+            config.attributes["connection"] = conn
+            with pytest.raises(RuntimeError, match="registrations have not set a password"):
+                command.downgrade(config, "d1e2f3a4b5c6")
+
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": pending_id})
+
+        with engine.begin() as conn:
+            config.attributes["connection"] = conn
+            with pytest.raises(RuntimeError, match="users still need a password reset"):
+                command.downgrade(config, "d1e2f3a4b5c6")
+
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE users SET password_reset_required = false WHERE id = :id"),
+                {"id": user_id},
             )
 
         # Legacy profile preserved with user_id = NULL

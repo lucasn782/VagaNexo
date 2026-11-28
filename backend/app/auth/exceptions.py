@@ -58,7 +58,7 @@ class InvalidUserDataError(AuthError):
 
 class InvalidActionTokenError(AuthError):
     status_code = 400
-    detail = "verification token is invalid or has expired"
+    detail = "action token is invalid or has expired"
 
 
 class RegistrationDisabledError(AuthError):
