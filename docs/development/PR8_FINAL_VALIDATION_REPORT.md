@@ -14,7 +14,7 @@ O estado inicial era **VALIDATION BLOCKED**. A matriz de navegador, incluindo do
 - Branch de trabalho: `feat/security-integrated-validation`.
 - Base/main: `e7f4033bd73857c1d73fa38473285450a0f27ee7`.
 - Head inicial: `f2a0fa70ed19bb5007558d6a24802a7b6227ce56`.
-- Head/commits finais: preencher após commit e publicação autorizada nesta branch.
+- Commit de implementação publicado: `1c4677aef5e28503c9a5b9561060c17b0cc6ee6c`. Esta atualização documental é um commit posterior na mesma branch; o CI da implementação foi verificado no SHA exato, e o novo head documental será verificado separadamente.
 - PR #8 permanece aberto. Nenhum merge, PR #9 ou implantação foi feito.
 
 ### C. Integridade
@@ -30,7 +30,7 @@ O ponteiro Git de `main` permaneceu em `e7f4033bd73857c1d73fa38473285450a0f27ee7
 | SEC-INT-001 | Correção local validada: timeouts e 503 genérico em falhas transitórias; estresse concorrente ainda só caracterizado localmente. |
 | SEC-INT-002 | Resolvido no escopo das lockfiles auditadas: zero vulnerabilidades conhecidas em npm e Python. |
 | SEC-INT-003 | **High confirmado e aberto:** binário anterior cria sessão sem segundo fator para conta MFA ativa. |
-| SEC-INT-004 | Gitleaks passou no snapshot anterior; repetir no SHA final depois do commit. |
+| SEC-INT-004 | Gitleaks v8.30.1 passou no snapshot exato staged da árvore de implementação (1.80 MB), sem leaks. |
 | SEC-INT-005 | Matriz E2E-01–14 e E2E-EXT-01–02 passaram 16/16. Requisitos complementares permanecem parciais. |
 | SEC-INT-006 | **High aberto:** alvo local `vaganexo` foi configurado em execução inicial; estado persistido não inspecionado. |
 
@@ -120,13 +120,13 @@ Este relatório e `PR8_BLOCKER_RESOLUTION_REPORT.md` são novos. Addenda datadas
 
 ### R. CI remoto
 
-Run #36 aprovou o head antigo `f2a0fa70ed19bb5007558d6a24802a7b6227ce56`, não os commits desta validação. SHA final, Run ID e jobs finais serão registrados após publicação do commit da branch. Gate pendente.
+Run #37 (`46305257736`), evento `pull_request`, conclusão `success`, validou o commit de implementação `1c4677aef5e28503c9a5b9561060c17b0cc6ee6c`: Linux/PostgreSQL/Redis, Windows backend e Frontend, todos aprovados. URL: https://github.com/lucasn782/VagaNexo/actions/runs/46305257736. Esta atualização documental é um commit posterior e exige CI próprio no novo head.
 
 ### S. Limitações e decisões pendentes
 
 - **Segurança:** SEC-INT-003 High, bypass MFA em binário antigo, aguardando decisão de arquitetura; SEC-INT-006 High, execução inicial com alvo local não pretendido e estado proibido não inspecionado.
 - **Validação:** matriz E2E-EXT parcial; backup/restore completo, rotação operacional, carga representativa, contenção SMTP/Argon2 e fault injection ampliado pendentes.
-- **Integração:** commit/push e CI final pendentes. PR #8 precisa permanecer aberto.
+- **Integração:** commit de implementação e push concluídos; CI #37 aprovou os três jobs no SHA de implementação. Este commit de atualização documental precisa de CI próprio. PR #8 precisa permanecer aberto.
 - **Implantação:** arquitetura de admissão/rollback MFA, SMTP de produção, key custody, monitoramento e RPO/RTO pendentes. Nenhuma implantação realizada.
 - **Melhorias futuras:** testes multiaba, order-of-response, operação sustentada, host independente e métricas de capacidade.
 
