@@ -1,0 +1,54 @@
+name: vaganexo-security-validation
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: vaganexo_security_validation
+      POSTGRES_USER: security_validation
+      POSTGRES_PASSWORD: ${SECURITY_VALIDATION_POSTGRES_PASSWORD:?set a temporary validation password}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - security_validation_pgdata:/var/lib/postgresql/data
+    networks:
+      - security_validation
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U security_validation -d vaganexo_security_validation"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - security_validation_redisdata:/data
+    networks:
+      - security_validation
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.22
+    ports:
+      - "127.0.0.1:11025:1025"
+      - "127.0.0.1:18025:8025"
+    networks:
+      - security_validation
+
+networks:
+  security_validation:
+    name: vaganexo-security-validation-network
+    driver: bridge
+
+volumes:
+  security_validation_pgdata:
+    name: vaganexo-security-validation-postgres-data
+  security_validation_redisdata:
+    name: vaganexo-security-validation-redis-data
