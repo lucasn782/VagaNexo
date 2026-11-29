@@ -1,9 +1,9 @@
 # PR #6 — Revisão independente
 
-**Data:** 28/11/2026  
-**Pull request:** [#6](https://github.com/lucasn782/VagaNexo/pull/6)  
-**Branch:** `feat/account-lifecycle-security-phase2` → `main`  
-**Base revisada:** `1686118eb82fc55474535ec0a45d64ea5537b6ec`  
+**Data:** 28/11/2026\
+**Pull request:** [#6](https://github.com/lucasn782/VagaNexo/pull/6)\
+**Branch:** `feat/account-lifecycle-security-phase2` → `main`\
+**Base revisada:** `1686118eb82fc55474535ec0a45d64ea5537b6ec`\
 **Head publicado no início:** `18560841ee48639d7f9208b781abdeb2df563cf2`
 
 ## 1. Resumo executivo

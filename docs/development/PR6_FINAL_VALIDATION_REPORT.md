@@ -1,10 +1,10 @@
 # PR #6 — Validação final da revisão independente
 
-**Data da validação:** 28/11/2026  
-**Branch:** `feat/account-lifecycle-security-phase2`  
-**Base:** `1686118eb82fc55474535ec0a45d64ea5537b6ec`  
-**Head local/remoto observado:** `18560841ee48639d7f9208b781abdeb2df563cf2`  
-**PR:** [#6](https://github.com/lucasn782/VagaNexo/pull/6)  
+**Data da validação:** 28/11/2026\
+**Branch:** `feat/account-lifecycle-security-phase2`\
+**Base:** `1686118eb82fc55474535ec0a45d64ea5537b6ec`\
+**Head local/remoto observado:** `18560841ee48639d7f9208b781abdeb2df563cf2`\
+**PR:** [#6](https://github.com/lucasn782/VagaNexo/pull/6)\
 **Classificação:** **REVIEW BLOCKED**
 
 ## A. Resumo executivo
