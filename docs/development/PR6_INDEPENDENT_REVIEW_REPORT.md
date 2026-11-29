@@ -88,6 +88,10 @@ As correções e regressões atendem à validação local; para integração ain
 
 **Classificação atual: REVIEW BLOCKED**, exclusivamente pelos gates de publicação e CI ainda pendentes; nenhuma falha de teste ou erro de setup permanece.
 
+### Estado Git pós-validação
+
+Após a validação, os commits locais foram organizados em mudanças normais na branch do PR: correções de lifecycle/rate limit, testes de concorrência/retention e documentação PR6. O remoto ainda aponta para o head publicado `18560841ee48639d7f9208b781abdeb2df563cf2`; o push normal da branch existente permanece pendente e será a próxima operação. Os relatórios PR4/PR5 continuam fora do staging e com os hashes esperados. `main` não foi alterada; não houve rebase, force push ou merge. O CI só poderá ser avaliado após a publicação.
+
 ## 2. Escopo e metodologia
 
 Inspecionados o diff publicado desde a base, caminhos adjacentes de autenticação, rate limiting, tokens, sessões, outbox, manutenção, modelos, APIs, migrações, testes e frontend; também os oito documentos de arquitetura, API, design, auditoria, relatório, validação, recuperação de infraestrutura e remediação da Fase 2. Foram conferidos estado Git/PR, hashes dos relatórios PR4/PR5, isolamento de banco pelas fixtures, testes focados, ferramentas estáticas e CI remoto disponível.

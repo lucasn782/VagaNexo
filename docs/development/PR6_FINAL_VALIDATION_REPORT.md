@@ -195,3 +195,7 @@ Hashes PR4/PR5 continuam corretos. Branch local e remota observada continuam em 
 ## L. Parecer atualizado
 
 **REVIEW BLOCKED.** As validações locais técnicas passaram: matriz 13/13, migrações, suite completa, cobertura e verificações frontend. Ainda não há commits/publicação nem CI no novo SHA. A integração somente poderá receber parecer positivo depois de preparar commits sem incluir PR4/PR5, publicar normalmente na branch existente e observar sucesso no CI do novo head. Merge e Fase 3 não foram executados.
+
+### Estado de publicação após a preparação local
+
+Os commits locais já foram organizados em mudanças normais: correções de lifecycle/rate limit, regressões concorrentes/retention e relatórios PR6. O remoto ainda está no head publicado `18560841ee48639d7f9208b781abdeb2df563cf2`; o push normal está pendente. PR4/PR5 permanecem não rastreados e fora do staging. Não houve rebase, force push ou merge. Portanto, a classificação permanece REVIEW BLOCKED até publicar e validar o CI do novo head.
