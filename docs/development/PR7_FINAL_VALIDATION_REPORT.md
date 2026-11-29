@@ -8,8 +8,8 @@ Data: 29/11/2026 (America/Sao_Paulo)
 - Branch: `feat/auth-mfa-totp`
 - Base esperada/confirmada: `5e4bcf5a3ce170fd4800a1dba25a247a0b515bd4` (`main`)
 - Head publicado original: `5c6dea62b79c2b13fc21c463990bfcbc7a0cc8c9`
-- Commit local das correções de código/teste: `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec`. Uma atualização documental subsequente está sendo preparada antes da publicação; o SHA final a validar será o head resultante dessa atualização.
-- PR #7: aberto, não merged, base `main`; seis commits e 34 arquivos no head consultado. Sem reviews ou threads inline na consulta remota.
+- Commit local das correções de código/teste: `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec`; follow-up documental publicado em `e2ab4f6d679e1b33b52b73bbecdeac9143ec1874`.
+- PR #7: aberto, não merged, base `main`; oito commits e 36 arquivos no head `e2ab4f6d679e1b33b52b73bbecdeac9143ec1874`. Sem reviews ou threads inline na consulta remota.
 
 ## Resultado local
 
@@ -47,6 +47,8 @@ O único run confirmado é do head originalmente publicado:
 
 Esse resultado **não valida** as correções locais, pois ainda não foram publicadas. Run/SHA do head final: **PENDING**.
 
+Run #33 (ID `46285584158`) foi iniciado no SHA `e2ab4f6d679e1b33b52b73bbecdeac9143ec1874` e terminou `completed / failure`. Windows (job `141417344891`) e Frontend (job `141417344927`) passaram. O backend Linux (job `141417344691`) passou na suíte completa, mas Ruff falhou pela ordem dos imports no teste recém-adicionado; format e mypy foram pulados. A ordenação foi corrigida localmente e Ruff, format e mypy passaram. O CI do head com essa correção ainda está **PENDING** e precisa substituir o run falho como validação final.
+
 ## Integridade dos relatórios históricos
 
 Hashes SHA-256 conferidos antes e depois; arquivos continuaram não rastreados e fora do staging:
@@ -57,12 +59,12 @@ Hashes SHA-256 conferidos antes e depois; arquivos continuaram não rastreados e
 | `docs/development/PR5_MERGE_REPORT.md` | `50F713A3B2C0C6F7E5E03835725FA9E152CDAA342527B0F9E70A1D8D1B269ADF` |
 | `docs/development/PR6_MERGE_REPORT.md` | `07B4CA611DD0513CA352EF33CE261989E5BADF413145CF2C613F06BBF24C7463` |
 
-`main` permaneceu no SHA base; PR #7 continua aberto e sem merge. A primeira tentativa de `git fetch` foi negada, mas a repetição usando autorização oficial foi aprovada e confirmou os refs locais/remotos. Seis caminhos autorizados foram staged e commitados em `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec`; a atualização documental posterior também será commitada explicitamente. Push, atualização da descrição do PR, migração de produção e merge ainda não ocorreram.
+`main` permaneceu no SHA base; PR #7 continua aberto e sem merge. A primeira tentativa de `git fetch` foi negada, mas a repetição usando autorização oficial foi aprovada. Seis caminhos foram commitados em `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec`, os relatórios foram atualizados no follow-up `e2ab4f6d679e1b33b52b73bbecdeac9143ec1874`, e ambos foram publicados. A correção de lint subsequente ainda está local. Nenhuma alteração em `main`, migração de produção ou merge ocorreu.
 
 ## Pendências e classificação
 
 E2E, carga, contenção/deadlocks, SMTP real, Worker/Beat real e restore sintético estão PENDING e permanecem restrições de implantação. Scanner dedicado de segredos não está disponível; busca manual dirigida não encontrou padrões de alta confiança, mas não equivale a scanner abrangente.
 
-O sandbox exige autorização oficial para escrita em `.git`; refresh de refs e commit foram aprovados. O push autorizado ainda está pendente. As alterações estão preservadas; os relatórios históricos permanecem intactos.
+O sandbox exigiu autorização oficial para escrita em `.git`; refresh, commits e push foram aprovados. A ordenação de import corrigida localmente ainda precisa ser commitada/publicada e aprovada na CI. Os relatórios históricos permanecem intactos.
 
 **Parecer desta execução: REVIEW BLOCKED.** Não apto para merge enquanto as correções não forem publicadas e o CI não passar no SHA final. Não executar merge; PR #7 permanece aberto.

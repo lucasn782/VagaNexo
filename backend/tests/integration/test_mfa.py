@@ -11,7 +11,7 @@ from redis import Redis
 from sqlalchemy import Engine, event, func, select, text
 from sqlalchemy.orm import Session
 
-from app.auth.exceptions import AuthError, AuthenticationRequiredError, MfaRequired
+from app.auth.exceptions import AuthenticationRequiredError, AuthError, MfaRequired
 from app.auth.maintenance import purge_expired_mfa_data
 from app.auth.mfa import MfaService
 from app.auth.rate_limit import InMemoryRateLimiter, RedisLoginRateLimiter
