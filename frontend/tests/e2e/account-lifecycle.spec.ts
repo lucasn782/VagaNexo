@@ -34,7 +34,7 @@ async function waitForVerificationMessage(email: string): Promise<string> {
   if (!detailResponse.ok) throw new Error("E2E-01 failed: message retrieval failed");
   const detail = (await detailResponse.json()) as { Text?: string; HTML?: string };
   const content = `${detail.Text ?? ""}\n${detail.HTML ?? ""}`;
-  const link = content.match(/http:\/\/127\.0\.0\.1:18030\/verify-email#token=([^\s"&<>]+)/i)?.[0];
+  const link = content.match(/http:\/\/127\.0\.0\.1:\d+\/verify-email#token=([^\s"&<>]+)/i)?.[0];
   if (!link) throw new Error("E2E-01 failed: expected local verification link was absent");
   return link;
 }

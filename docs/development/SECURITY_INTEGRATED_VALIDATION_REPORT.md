@@ -61,3 +61,9 @@ The exact scenario descriptions above are the operational matrix for completion;
 ## Decision
 
 This run is **VALIDATION BLOCKED** because acceptance-critical browser scenarios, secret scanning, PostgreSQL outage behavior, and MFA rollout compatibility remain unresolved or unverified. Production release is **NOT READY**. See [operational runbook](SECURITY_OPERATIONAL_RUNBOOK.md), [performance report](SECURITY_PERFORMANCE_REPORT.md), [backup and recovery](SECURITY_BACKUP_AND_RECOVERY.md), [deployment plan](SECURITY_DEPLOYMENT_PLAN.md), [password policy proposal](SECURITY_PASSWORD_POLICY_PROPOSAL.md), and [release readiness](SECURITY_V1_RELEASE_READINESS.md).
+
+## Revalidation addendum — 2026-11-29
+
+The browser matrix and the two supplementary flows passed **16/16**. Backend regression passed 230 tests with one platform skip at 87% coverage before two added key-version tests; frontend lint, typecheck and production build passed. Current npm/Python audits reported zero known vulnerabilities. PostgreSQL transient failures now return a bounded generic 503 in the exercised isolated cases. Isolated Mailpit outage and recovery were observed through Celery Worker/Beat.
+
+The classification remains **VALIDATION BLOCKED / NOT READY**. SEC-INT-003 was conclusively reproduced: the prior backend can create an authenticated session for an MFA-enabled account without the second factor. A separate early test-process misconfiguration used the local `backend/.env` target `vaganexo` on port 5433; the database was not inspected after that event, so its state cannot be asserted. See [PR8 blocker resolution](PR8_BLOCKER_RESOLUTION_REPORT.md) and [final validation](PR8_FINAL_VALIDATION_REPORT.md) for evidence and remaining gaps. This addendum is not release approval.

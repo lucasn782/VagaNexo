@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     ]
 
     database_url: str = "postgresql+psycopg://vaganexo:change-me@127.0.0.1:5432/vaganexo"
+    database_connect_timeout_seconds: int = Field(default=2, ge=1, le=30)
+    database_pool_timeout_seconds: int = Field(default=2, ge=1, le=60)
+    database_statement_timeout_ms: int = Field(default=5000, ge=100, le=120000)
+    database_lock_timeout_ms: int = Field(default=2000, ge=100, le=60000)
     redis_url: str = "redis://127.0.0.1:6379/0"
     celery_broker_url: str = "redis://127.0.0.1:6379/0"
     celery_result_backend: str = "redis://127.0.0.1:6379/1"

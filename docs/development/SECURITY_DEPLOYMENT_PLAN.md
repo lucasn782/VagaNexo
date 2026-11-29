@@ -26,3 +26,7 @@ No deployment was performed as part of this validation. The isolated Compose env
 Pause rollout on authentication errors, MFA bypass/lockout, delivery backlog, unexpected database contention, or elevated 5xx rates. Revert application behavior using a compatible prior artifact only after confirming schema compatibility. Do not drop security columns or reverse irreversible credential transformations to roll back. Preserve evidence and use the approved account recovery process. A database restore is a disaster-recovery action, not the routine application rollback.
 
 The rollout thresholds, cohort sizes, on-call contacts, and final rollback artifact must be set by the service owner before scheduling production release.
+
+## Revalidation addendum — 2026-11-29
+
+The MFA compatibility concern is now a confirmed bypass: the previous password-only backend created a session for an account with active MFA in the current schema. The proposed staged rollout above does not itself enforce replica admission or prevent an incompatible artifact from restarting. A technical deployment-generation gate and an explicit prohibition on unsafe rollback must be reviewed before rollout. Do not present this plan as an implemented protection. SEC-INT-003 remains High and release-blocking; see [PR8 blocker resolution](PR8_BLOCKER_RESOLUTION_REPORT.md).

@@ -22,8 +22,14 @@ from app.core.config import get_settings
 from app.database.dependencies import get_db
 from app.main import app
 
-TEST_DATABASE_NAME = "vaganexo_test"
-ALLOWED_TEST_DATABASES = {"vaganexo_test", "vaganexo_migration_test"}
+TEST_DATABASE_NAME = os.getenv("TEST_DATABASE_NAME", "vaganexo_test")
+ALLOWED_TEST_DATABASES = {
+    "vaganexo_test",
+    "vaganexo_migration_test",
+    "vaganexo_pr8_security_test",
+}
+if TEST_DATABASE_NAME not in ALLOWED_TEST_DATABASES:
+    raise RuntimeError("TEST_DATABASE_NAME is outside the test database allowlist")
 
 PROFILE_TABLES = (
     "mfa_recovery_codes",

@@ -91,6 +91,12 @@ npm run test:e2e
 
 O teste E2E atual cobre cadastro, Mailpit, verificação por link fragment, definição de senha, login e acesso à tela autenticada. Traces, vídeos e screenshots ficam desativados; `outputDir` usa `%TEMP%`. Os demais cenários listados no relatório integrado ainda não estão implementados no navegador.
 
+## Revalidation addendum — 2026-11-29
+
+A matriz E2E-01–14 e E2E-EXT-01/02 agora existe em `frontend/tests/e2e/account-lifecycle-matrix.spec.ts` e passou 16/16 no Chromium usando o projeto Compose isolado. O API de validação deve receber `DATABASE_URL` explicitamente apontado para `127.0.0.1:15432/vaganexo_security_validation`; nunca depender do `backend/.env` local. Confirme a identidade do banco no servidor antes de executar requisições que gravem dados. O frontend de E2E usa `http://127.0.0.1:3000`, API isolada em `18084`, Mailpit UI em `18025`/SMTP em `11025`, Redis rate-limit namespace dedicado e broker/resultados em DBs 14/15. O namespace de rate limit para os testes deve ser um DB Redis isolado, previamente verificado vazio; não execute FLUSHDB. Para repetição operacional, use `E2E_WEB_URL`, `E2E_MAILPIT_URL` e `PLAYWRIGHT_OUTPUT_DIR` sem credenciais em argumentos/logs. A execução inicial com alvo errado está registrada como SEC-INT-006; esta instrução previne repetição, mas não estabelece o estado do banco após o evento.
+
+O teste de fault injection SMTP parou somente `vaganexo-security-validation-mailpit-1`, verificou payload criptografado pendente e confirmou entrega após recuperação pelo sweep do Beat. Volumes foram preservados. Veja [PR8 final validation](PR8_FINAL_VALIDATION_REPORT.md) para limites operacionais.
+
 ## Carga controlada com Locust
 
 Versão fixada em `tests/load/requirements.txt`. Instale em diretório temporário (fora do ambiente da aplicação e do Git):

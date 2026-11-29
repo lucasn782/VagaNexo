@@ -28,3 +28,7 @@ Sample counts are too small for representative tail latency. The results do not 
 ## Next measurements
 
 Run staged 1/5/25/50-user profiles with warm-up and at least 10 minutes per profile; include mixed login, profile, and document operations, delayed SMTP, DB pool saturation, worker concurrency, and lock/deadlock collection. Record host/container CPU and memory peaks, error rates, and p50/p95/p99 against an agreed SLO before capacity approval.
+
+## Revalidation addendum — 2026-11-29
+
+The PostgreSQL outage fix was characterized separately: one refused connection returned 503 in 2.035 s; an in-flight request during isolated database shutdown returned 503 in 0.49 s. A 16-request same-account lock run returned controlled 503 responses in 2.22–6.22 s, with no deadlock observed in the final snapshot. This does not establish a global latency bound under saturation. No new Locust capacity run, peak Argon2 measurement, delayed SMTP contention matrix, or production SLO comparison was performed. See [PR8 final validation](PR8_FINAL_VALIDATION_REPORT.md).

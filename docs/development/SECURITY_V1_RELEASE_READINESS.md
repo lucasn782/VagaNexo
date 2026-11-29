@@ -35,3 +35,9 @@
 ## Decision rule
 
 Do not authorize production release until every blocked gate is closed with evidence linked to the exact release artifact and an accountable reviewer. This document records validation readiness, not deployment authorization.
+
+## Revalidation addendum — 2026-11-29
+
+The browser matrix plus two supplemental lifecycle flows passed 16/16, backend regression passed 230 tests with one platform skip at 87% coverage before two key-version tests were added, frontend lint/typecheck/build passed, and current npm/Python dependency audits reported zero known vulnerabilities. PostgreSQL transient failures now return a bounded generic 503 in the exercised isolated case. Isolated Mailpit outage and recovery were observed through Celery Worker/Beat.
+
+Release remains **BLOCKED — HIGH**. SEC-INT-003 is a confirmed older-backend MFA bypass, not a documentation gap. SEC-INT-006 records an early validation API process that used the local `backend/.env` target `vaganexo` at port 5433; no post-run query was made and the resulting state is unknown. Complete backup/key recovery, extended browser traceability, final-head secret scan and CI remain outstanding. See [PR8 final validation](PR8_FINAL_VALIDATION_REPORT.md). No merge or deployment was performed.

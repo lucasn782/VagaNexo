@@ -7,7 +7,12 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.orm import Session
-from tests.conftest import PROFILE_TABLES, _test_database_url
+from tests.conftest import (
+    ALLOWED_TEST_DATABASES,
+    PROFILE_TABLES,
+    TEST_DATABASE_NAME,
+    _test_database_url,
+)
 
 from app.models.candidate_profile import CandidateProfile
 
@@ -27,9 +32,12 @@ def test_database_url_requires_exact_test_allowlist(monkeypatch: pytest.MonkeyPa
 
 def test_engine_targets_test_database_only(test_engine: Engine) -> None:
     assert test_engine.url.database is not None
-    assert test_engine.url.database == "vaganexo_test"
+    assert test_engine.url.database == TEST_DATABASE_NAME
+    assert test_engine.url.database in ALLOWED_TEST_DATABASES
     with test_engine.connect() as connection:
-        assert connection.execute(text("SELECT current_database()")).scalar_one() == "vaganexo_test"
+        assert (
+            connection.execute(text("SELECT current_database()")).scalar_one() == TEST_DATABASE_NAME
+        )
 
 
 def test_alembic_migrations_applied_and_all_tables_exist(test_engine: Engine) -> None:

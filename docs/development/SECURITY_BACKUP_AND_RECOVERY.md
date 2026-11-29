@@ -31,3 +31,7 @@ It confirms a small logical PostgreSQL dump can be restored to another database 
 6. Record elapsed restore time and data-loss window; obtain application and security review before directing traffic.
 
 Do not restore over the live `vaganexo` database as part of this validation procedure.
+
+## Revalidation addendum — 2026-11-29
+
+No new full backup/restore was completed in this follow-up. The historic same-service 77.6 KB database restore remains the only restore evidence. The E2E/SMTP tests created synthetic MFA and outbox records in the isolated validation database, but this run did not restore those records, private files, or encryption keyrings into a new destination. Post-restore session/token/challenge/replay invalidation, independent host/region recovery, and key coexistence remain unverified. Keep RPO/RTO undefined and do not use the historic duration as a production objective. See [PR8 final validation](PR8_FINAL_VALIDATION_REPORT.md).
