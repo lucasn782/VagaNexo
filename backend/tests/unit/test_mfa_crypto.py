@@ -59,6 +59,36 @@ def test_totp_window_and_rfc_vector() -> None:
     assert matching_step(secret, "１２３４５６", now) is None
 
 
+def test_hotp_rfc4226_appendix_d_vectors() -> None:
+    secret = base64.b32encode(b"12345678901234567890").decode()
+    hotp = pyotp.HOTP(secret)
+    assert [hotp.at(counter) for counter in range(10)] == [
+        "755224",
+        "287082",
+        "359152",
+        "969429",
+        "338314",
+        "254676",
+        "287922",
+        "162583",
+        "399871",
+        "520489",
+    ]
+
+
+def test_matching_step_chooses_largest_colliding_window_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime.fromtimestamp(90, UTC)
+    monkeypatch.setattr(
+        pyotp.TOTP,
+        "generate_otp",
+        lambda _self, step: "123456" if step in {2, 4} else "000000",
+    )
+    secret = base64.b32encode(b"12345678901234567890").decode()
+    assert matching_step(secret, "123456", now) == 4
+
+
 def test_recovery_code_strict_normalization_and_schema() -> None:
     from pydantic import ValidationError
 

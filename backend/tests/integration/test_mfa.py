@@ -11,7 +11,7 @@ from redis import Redis
 from sqlalchemy import Engine, event, func, select, text
 from sqlalchemy.orm import Session
 
-from app.auth.exceptions import AuthError, MfaRequired
+from app.auth.exceptions import AuthError, AuthenticationRequiredError, MfaRequired
 from app.auth.maintenance import purge_expired_mfa_data
 from app.auth.mfa import MfaService
 from app.auth.rate_limit import InMemoryRateLimiter, RedisLoginRateLimiter
@@ -167,6 +167,58 @@ def test_http_challenge_cookie_and_no_early_session(
     assert verified.status_code == 200 and verified.json()["user"]["id"] == str(case.user_id)
     assert client.get("/api/v1/auth/me").status_code == 200
     assert db_session.scalar(select(func.count(AuthSession.id))) == before + 1
+
+
+def test_auth_validation_errors_redact_credentials_and_mfa_material(
+    client,
+) -> None:
+    secret_values = {
+        "login-password-sentinel": (
+            "/api/v1/auth/login",
+            {"email": "a@example.com", "password": "login-password-sentinel" * 20},
+        ),
+        "reset-token-sentinel": (
+            "/api/v1/auth/reset-password",
+            {"token": "reset-token-sentinel" * 40, "new_password": PASSWORD},
+        ),
+        "change-password-sentinel": (
+            "/api/v1/auth/change-password",
+            {
+                "current_password": "change-password-sentinel",
+                "new_password": "short",
+            },
+        ),
+        "totp-sentinel": (
+            "/api/v1/auth/mfa/challenge/verify",
+            {"method": "totp", "code": {"sentinel": "totp-sentinel"}},
+        ),
+    }
+    for sentinel, (path, payload) in secret_values.items():
+        response = client.post(path, json=payload)
+        assert response.status_code == 422
+        assert sentinel not in response.text
+        assert response.headers["cache-control"] == "no-store"
+
+
+def test_password_change_rechecks_expiration_after_session_lock(
+    active_case: Case, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case = active_case
+    current = case.current(db_session)
+    current.expires_at = CLOCK + timedelta(seconds=5)
+    db_session.commit()
+    instants = iter((CLOCK, CLOCK + timedelta(seconds=6)))
+    monkeypatch.setattr("app.auth.service._utcnow", lambda: next(instants))
+
+    with pytest.raises(AuthenticationRequiredError):
+        AuthService(db_session, settings=case.settings, rate_limiter=case.limiter).change_password(
+            user_id=case.user_id,
+            current_session=current,
+            current_password=PASSWORD,
+            new_password=NEW_PASSWORD,
+            ip_prefix=None,
+            user_agent_summary=None,
+        )
 
 
 def test_recovery_reset_and_outbox(active_case: Case, db_session: Session) -> None:

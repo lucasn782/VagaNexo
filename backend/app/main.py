@@ -54,10 +54,13 @@ def create_app() -> FastAPI:
     async def handle_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        if request.url.path.startswith("/api/v1/auth/mfa/"):
+        # FastAPI's default validation handler includes invalid input values in
+        # its error list. Authentication payloads commonly contain passwords,
+        # tokens, and second factors, so redact every auth route consistently.
+        if request.url.path.startswith("/api/v1/auth/"):
             return JSONResponse(
                 status_code=422,
-                content={"detail": "invalid MFA request"},
+                content={"detail": "invalid authentication request"},
                 headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
             )
         return await request_validation_exception_handler(request, exc)

@@ -593,7 +593,11 @@ class AuthService:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if locked_session is None:
+        # `now` was captured before the SELECT FOR UPDATE. The query may wait
+        # behind another transaction long enough for this session to expire.
+        # Recheck against the clock only after the row lock has been acquired.
+        now = _utcnow()
+        if locked_session is None or locked_session.expires_at <= now:
             self.session.rollback()
             raise AuthenticationRequiredError("session expired or revoked")
         current_session = locked_session
