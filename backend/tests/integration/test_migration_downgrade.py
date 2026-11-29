@@ -8,60 +8,17 @@ vaganexo_test.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
 from pathlib import Path
 
-import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, inspect, text
-from sqlalchemy.engine import URL, make_url
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
-from tests.conftest import _test_database_url
 
 MIGRATION_TEST_DATABASE = "vaganexo_migration_test"
 BASE_REVISION = "bdd3fb3a0174"
 HEAD_REVISION = "c8d9e0f1a2b3"
-
-
-def _migration_test_url() -> URL:
-    base = _test_database_url()
-    url = base.set(database=MIGRATION_TEST_DATABASE)
-    assert url.database is not None and url.database.endswith("_test")
-    assert url.database != "vaganexo"
-    return url
-
-
-def _recreate_isolated_db(url: URL) -> None:
-    admin_url = make_url(url).set(drivername="postgresql", database="postgres")
-    with psycopg.connect(
-        admin_url.render_as_string(hide_password=False),
-        autocommit=True,
-    ) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)')
-        conn.execute(f'CREATE DATABASE "{url.database}"')
-
-
-def _drop_isolated_db(url: URL) -> None:
-    admin_url = make_url(url).set(drivername="postgresql", database="postgres")
-    with psycopg.connect(
-        admin_url.render_as_string(hide_password=False),
-        autocommit=True,
-    ) as conn:
-        conn.execute(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)')
-
-
-@pytest.fixture()
-def isolated_migration_engine() -> Iterator[Engine]:
-    url = _migration_test_url()
-    _recreate_isolated_db(url)
-    engine = create_engine(url, pool_pre_ping=True)
-    try:
-        yield engine
-    finally:
-        engine.dispose()
-        _drop_isolated_db(url)
 
 
 def _alembic_config() -> Config:
@@ -155,7 +112,7 @@ def test_downgrade_converts_new_statuses_and_re_upgrade_restores_schema(
         assert status_by_id[doc_ids["completed_with_warnings"]] == "parsed"
 
     inspector = inspect(isolated_migration_engine)
-    assert "resume_extractions" not in inspector.get_table_names(schema="public")
+    assert "resume_extractions" not in inspector.get_table_names()
     doc_columns = {col["name"]: col for col in inspector.get_columns("resume_documents")}
     assert "failure_reason" not in doc_columns
     assert doc_columns["parsing_status"]["type"].length == 16
@@ -188,7 +145,7 @@ def test_downgrade_converts_new_statuses_and_re_upgrade_restores_schema(
         assert version == HEAD_REVISION
 
     inspector = inspect(isolated_migration_engine)
-    assert "resume_extractions" in inspector.get_table_names(schema="public")
+    assert "resume_extractions" in inspector.get_table_names()
     doc_columns = {col["name"]: col for col in inspector.get_columns("resume_documents")}
     assert "failure_reason" in doc_columns
     assert doc_columns["parsing_status"]["type"].length == 32
