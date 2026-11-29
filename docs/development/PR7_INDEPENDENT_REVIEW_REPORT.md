@@ -4,7 +4,7 @@ Data da revisão: 29/11/2026 (America/Sao_Paulo)
 
 ## Parecer atual
 
-**REVIEW BLOCKED.** A revisão local encontrou duas variantes de segurança e aplicou correções pequenas, ambas cobertas pela suíte local. O código e este relatório ainda não estão publicados. A CI aprovada disponível é do head anterior `5c6dea62b79c2b13fc21c463990bfcbc7a0cc8c9`; portanto não valida as correções locais. A branch permanece sem commit novo e o PR #7 segue aberto, sem merge.
+**REVIEW BLOCKED.** A revisão local encontrou duas variantes de segurança e aplicou correções pequenas, ambas cobertas pela suíte local. O commit local `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec` inclui correções e relatórios, mas ainda não foi publicado. A CI aprovada disponível é do head anterior `5c6dea62b79c2b13fc21c463990bfcbc7a0cc8c9`; portanto não valida o novo commit. O PR #7 segue aberto, sem merge.
 
 Não há achados Critical ou High novos em aberto. Esta conclusão não é uma declaração de conformidade integral com OWASP ou NIST nem de prontidão para produção.
 
@@ -163,6 +163,6 @@ Política atual: mínimo 8, máximo 256 caracteres, sem composição obrigatóri
 
 ## Limitações e parecer
 
-Integração/publicação bloqueada até publicar correções na branch autorizada e confirmar os três jobs no SHA final. O refresh de refs foi autorizado e aprovado; commit/push ainda não foram tentados. Pendências de E2E/carga/ops e gate de versão bloqueiam implantação em produção, não foram declaradas aprovadas.
+Integração/publicação bloqueada até publicar o commit `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec` na branch autorizada e confirmar os três jobs nesse SHA. O refresh de refs e o commit local foram autorizados; push ainda pendente. Pendências de E2E/carga/ops e gate de versão bloqueiam implantação em produção, não foram declaradas aprovadas.
 
 **Parecer: REVIEW BLOCKED.** Esta árvore local não está apta para merge até o novo head ser publicado e sua CI aprovada. PR #7 permanece aberto e sem merge.

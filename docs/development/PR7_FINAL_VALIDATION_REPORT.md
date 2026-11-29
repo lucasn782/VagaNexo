@@ -8,7 +8,7 @@ Data: 29/11/2026 (America/Sao_Paulo)
 - Branch: `feat/auth-mfa-totp`
 - Base esperada/confirmada: `5e4bcf5a3ce170fd4800a1dba25a247a0b515bd4` (`main`)
 - Head publicado original: `5c6dea62b79c2b13fc21c463990bfcbc7a0cc8c9`
-- Head local ao fim desta validação: o mesmo SHA publicado; correções e relatórios estão sem commit.
+- Commit local das correções de código/teste: `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec`. Uma atualização documental subsequente está sendo preparada antes da publicação; o SHA final a validar será o head resultante dessa atualização.
 - PR #7: aberto, não merged, base `main`; seis commits e 34 arquivos no head consultado. Sem reviews ou threads inline na consulta remota.
 
 ## Resultado local
@@ -57,12 +57,12 @@ Hashes SHA-256 conferidos antes e depois; arquivos continuaram não rastreados e
 | `docs/development/PR5_MERGE_REPORT.md` | `50F713A3B2C0C6F7E5E03835725FA9E152CDAA342527B0F9E70A1D8D1B269ADF` |
 | `docs/development/PR6_MERGE_REPORT.md` | `07B4CA611DD0513CA352EF33CE261989E5BADF413145CF2C613F06BBF24C7463` |
 
-`main` permaneceu no SHA base; PR #7 continua aberto e sem merge. A primeira tentativa de `git fetch` foi negada, mas a repetição usando autorização oficial foi aprovada e confirmou os refs locais/remotos. Não houve staging, commit, push, alteração da descrição do PR, migração de produção ou merge.
+`main` permaneceu no SHA base; PR #7 continua aberto e sem merge. A primeira tentativa de `git fetch` foi negada, mas a repetição usando autorização oficial foi aprovada e confirmou os refs locais/remotos. Seis caminhos autorizados foram staged e commitados em `4b38715c1a8d2ce1a62bcbb9906e0c2ada2942ec`; a atualização documental posterior também será commitada explicitamente. Push, atualização da descrição do PR, migração de produção e merge ainda não ocorreram.
 
 ## Pendências e classificação
 
 E2E, carga, contenção/deadlocks, SMTP real, Worker/Beat real e restore sintético estão PENDING e permanecem restrições de implantação. Scanner dedicado de segredos não está disponível; busca manual dirigida não encontrou padrões de alta confiança, mas não equivale a scanner abrangente.
 
-O sandbox requer autorização oficial para escrita em `.git`; o refresh de refs foi aprovado, mas staging/commit/push ainda não foram iniciados. As alterações locais foram preservadas; os relatórios históricos permanecem intactos.
+O sandbox exige autorização oficial para escrita em `.git`; refresh de refs e commit foram aprovados. O push autorizado ainda está pendente. As alterações estão preservadas; os relatórios históricos permanecem intactos.
 
 **Parecer desta execução: REVIEW BLOCKED.** Não apto para merge enquanto as correções não forem publicadas e o CI não passar no SHA final. Não executar merge; PR #7 permanece aberto.
