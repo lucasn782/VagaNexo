@@ -123,11 +123,9 @@ class AuthService:
         )
         if existing is not None:
             # Anti-enumeration: never disclose account existence or status.
-            if existing.status == AccountStatus.PENDING_VERIFICATION.value:
-                outbox_id = self._issue_verification_and_outbox(existing)
-                self.session.commit()
-                dispatch_outbox_email(outbox_id)
-                return outbox_id
+            # Resending here would let repeated public registrations revoke the
+            # owner's current verification token. Use the separately throttled
+            # resend endpoint for pending accounts instead.
             return None
 
         user = User(
@@ -175,10 +173,7 @@ class AuthService:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if user is None or user.status in {
-            AccountStatus.SUSPENDED.value,
-            AccountStatus.DISABLED.value,
-        }:
+        if user is None or user.status != AccountStatus.PENDING_VERIFICATION.value:
             self.session.rollback()
             raise InvalidActionTokenError()
 
@@ -298,6 +293,15 @@ class AuthService:
             )
             dummy_verify_password(password)
             raise InvalidCredentialsError()
+
+        # Recheck account-scoped failures after taking the per-user row lock.
+        # Concurrent requests can all pass the pre-query check before any of
+        # them records a failure; this serialized recheck prevents that batch
+        # from bypassing the account limit.
+        self.rate_limiter.check_login_allowed(
+            client_ip=client_ip,
+            normalized_email=normalized,
+        )
 
         current_password_hash = user.password_hash
         password_matches = (

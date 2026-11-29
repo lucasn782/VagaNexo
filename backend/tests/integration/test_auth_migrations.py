@@ -74,6 +74,8 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
         legacy_id = uuid.uuid4()
         user_id = uuid.uuid4()
         inactive_user_id = uuid.uuid4()
+        suspended_user_id = uuid.uuid4()
+        unverified_user_id = uuid.uuid4()
         session_id = uuid.uuid4()
         with engine.begin() as conn:
             conn.execute(
@@ -87,9 +89,16 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
                 text(
                     "INSERT INTO users (id, email, password_hash, is_active) "
                     "VALUES (:id, 'owner@example.com', 'hash', true), "
-                    "(:inactive_id, 'disabled@example.com', 'hash', false)"
+                    "(:inactive_id, 'disabled@example.com', 'hash', false), "
+                    "(:suspended_id, 'suspended@example.com', 'hash', false), "
+                    "(:unverified_id, 'unverified@example.com', 'hash', true)"
                 ),
-                {"id": user_id, "inactive_id": inactive_user_id},
+                {
+                    "id": user_id,
+                    "inactive_id": inactive_user_id,
+                    "suspended_id": suspended_user_id,
+                    "unverified_id": unverified_user_id,
+                },
             )
             conn.execute(
                 text("UPDATE candidate_profiles SET user_id = :uid WHERE id = :pid"),
@@ -104,14 +113,32 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
                 {"sid": session_id, "uid": user_id, "th": "a" * 64, "ch": "b" * 64},
             )
 
-        # 2. Upgrade through the pre-hardening lifecycle revision and mark one
-        # previously email-verified user for a required credential reset.
+            # 2. Upgrade through the pre-hardening lifecycle revision and mark
+            # previously email-verified accounts, including inactive statuses, for
+        # a required credential reset. Unverified active accounts remain exempt.
         with engine.begin() as conn:
             config.attributes["connection"] = conn
             command.upgrade(config, "f3a4b5c6d7e8")
             conn.execute(
                 text("UPDATE users SET email_verified_at = now() WHERE id = :id"),
                 {"id": user_id},
+            )
+            conn.execute(
+                text(
+                    "UPDATE users SET email_verified_at = now(), status = 'disabled' WHERE id = :id"
+                ),
+                {"id": inactive_user_id},
+            )
+            conn.execute(
+                text(
+                    "UPDATE users SET email_verified_at = now(), status = 'suspended' "
+                    "WHERE id = :id"
+                ),
+                {"id": suspended_user_id},
+            )
+            conn.execute(
+                text("UPDATE users SET status = 'active' WHERE id = :id"),
+                {"id": unverified_user_id},
             )
 
         with engine.begin() as conn:
@@ -150,20 +177,24 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
             assert status_map == {
                 "owner@example.com": "active",
                 "disabled@example.com": "disabled",
+                "suspended@example.com": "suspended",
+                "unverified@example.com": "active",
             }
             assert (
                 conn.execute(
                     text("SELECT count(*) FROM users WHERE email_verified_at IS NOT NULL")
                 ).scalar_one()
-                == 1
+                == 3
             )
-            assert (
-                conn.execute(
-                    text("SELECT password_reset_required FROM users WHERE id = :id"),
-                    {"id": user_id},
-                ).scalar_one()
-                is True
+            reset_flags = dict(
+                conn.execute(text("SELECT email, password_reset_required FROM users")).fetchall()
             )
+            assert reset_flags == {
+                "owner@example.com": True,
+                "disabled@example.com": True,
+                "suspended@example.com": True,
+                "unverified@example.com": False,
+            }
             assert (
                 conn.execute(
                     text("SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE id = :id"),
@@ -196,10 +227,7 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
                 command.downgrade(config, "d1e2f3a4b5c6")
 
         with engine.begin() as conn:
-            conn.execute(
-                text("UPDATE users SET password_reset_required = false WHERE id = :id"),
-                {"id": user_id},
-            )
+            conn.execute(text("UPDATE users SET password_reset_required = false"))
 
         # Legacy profile preserved with user_id = NULL
         with engine.connect() as conn:
@@ -253,6 +281,11 @@ def test_auth_migration_preserves_legacy_profiles_and_downgrades_cleanly() -> No
             assert dict(conn.execute(text("SELECT email, status FROM users")).fetchall()) == {
                 "owner@example.com": "active",
                 "disabled@example.com": "disabled",
+                # The older base schema only preserves is_active, so a
+                # suspended account maps to disabled when lifecycle state
+                # is reconstructed on re-upgrade.
+                "suspended@example.com": "disabled",
+                "unverified@example.com": "active",
             }
 
         # 5. Downgrade the older auth revision and keep the legacy profile.

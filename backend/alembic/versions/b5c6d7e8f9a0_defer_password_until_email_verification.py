@@ -41,7 +41,7 @@ def upgrade() -> None:
     op.execute(
         sa.text(
             "UPDATE users SET password_reset_required = true "
-            "WHERE status = 'active' AND email_verified_at IS NOT NULL"
+            "WHERE status <> 'pending_verification' AND email_verified_at IS NOT NULL"
         )
     )
     op.execute(

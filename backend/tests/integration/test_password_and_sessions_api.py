@@ -4,7 +4,7 @@ import base64
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from threading import Barrier
+from threading import Barrier, Lock
 
 import pytest
 from pydantic import SecretStr
@@ -12,11 +12,15 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth.email_provider import FakeEmailProvider
-from app.auth.exceptions import AuthenticationRequiredError, InvalidCredentialsError
+from app.auth.exceptions import (
+    AuthenticationRequiredError,
+    InvalidCredentialsError,
+    RateLimitExceededError,
+)
 from app.auth.outbox import EmailOutboxService
 from app.auth.outbox_crypto import OutboxCrypto
 from app.auth.rate_limit import InMemoryRateLimiter
-from app.auth.security import hash_token
+from app.auth.security import hash_token, verify_password
 from app.auth.service import AuthService
 from app.core.config import Settings, get_settings
 from app.models.account_action_token import AccountActionToken
@@ -257,6 +261,91 @@ def test_change_password_rotates_current_session_and_revokes_others(
         ).status_code
         == 401
     )
+
+
+def test_concurrent_login_failures_cannot_bypass_account_rate_limit(
+    db_session: Session,
+    test_engine: Engine,
+    monkeypatch,
+) -> None:
+    workers = 5
+    first_checks = Barrier(workers)
+    completed_checks = Barrier(workers)
+
+    class SynchronizedRateLimiter(InMemoryRateLimiter):
+        def __init__(self) -> None:
+            super().__init__(max_attempts=1, window_seconds=300, ip_max_attempts=1)
+            self._calls = 0
+            self._calls_lock = Lock()
+            self.failures_recorded = 0
+
+        def check_login_allowed(self, *, client_ip: str, normalized_email: str) -> None:
+            with self._calls_lock:
+                self._calls += 1
+                synchronize = self._calls <= workers
+            if synchronize:
+                first_checks.wait(timeout=5)
+                super().check_login_allowed(
+                    client_ip=client_ip,
+                    normalized_email=normalized_email,
+                )
+                completed_checks.wait(timeout=5)
+                return
+            super().check_login_allowed(client_ip=client_ip, normalized_email=normalized_email)
+
+        def record_login_failure(self, *, client_ip: str, normalized_email: str) -> None:
+            with self._calls_lock:
+                self.failures_recorded += 1
+            super().record_login_failure(
+                client_ip=client_ip,
+                normalized_email=normalized_email,
+            )
+
+    limiter = SynchronizedRateLimiter()
+    verify_calls = 0
+    verify_lock = Lock()
+
+    def counted_verify_password(password_hash: str, password: str) -> bool:
+        nonlocal verify_calls
+        with verify_lock:
+            verify_calls += 1
+        return verify_password(password_hash, password)
+
+    monkeypatch.setattr("app.auth.service.verify_password", counted_verify_password)
+    settings = get_settings()
+    service = AuthService(db_session, settings=settings, rate_limiter=limiter)
+    user = service.create_user(email="login-rate-race@example.com", password="CorrectPassword123!")
+    factory = sessionmaker(bind=test_engine, class_=Session, expire_on_commit=False)
+
+    def failed_login(index: int) -> str:
+        with factory() as session:
+            contender = AuthService(session, settings=settings, rate_limiter=limiter)
+            try:
+                contender.authenticate(
+                    email=user.email,
+                    password=f"WrongPassword{index:03d}!",
+                    client_ip=f"192.0.2.{index + 1}",
+                )
+            except RateLimitExceededError:
+                session.rollback()
+                return "rate_limited"
+            except InvalidCredentialsError:
+                session.rollback()
+                return "invalid_credentials"
+            return "unexpected_success"
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        outcomes = list(pool.map(failed_login, range(workers)))
+
+    assert outcomes.count("invalid_credentials") == 4
+    assert outcomes.count("rate_limited") == 1
+    assert "unexpected_success" not in outcomes
+    # max_attempts=1 is the per-IP/per-account bucket. The limiter's deliberate
+    # account-wide ceiling is max(4 * max_attempts, ip_max_attempts), hence four
+    # admitted failures across four distinct IPs and the fifth denied before Argon2.
+    assert limiter.acct_global_max_attempts == 4
+    assert limiter.failures_recorded == 4
+    assert verify_calls == 4
 
 
 def test_concurrent_password_changes_serialize_on_the_user_row(

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from redis import Redis
 from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 
@@ -179,6 +180,30 @@ def test_redis_rate_limiter_enforces_limits_and_fails_closed_in_production() -> 
         fail_closed=False,
     )
     dev_down.check_login_attempt(client_ip="10.0.0.1", normalized_email="user@example.com")
+
+
+def test_redis_rate_limiter_fails_closed_on_real_unreachable_endpoint() -> None:
+    # Port 1 is deliberately unused; this exercises redis-py's real connection
+    # error path without stopping or flushing the shared Redis service.
+    client = Redis.from_url(
+        "redis://127.0.0.1:1/15",
+        socket_connect_timeout=0.2,
+        socket_timeout=0.2,
+    )
+    limiter = RedisLoginRateLimiter(
+        client,
+        max_attempts=5,
+        window_seconds=300,
+        fail_closed=True,
+    )
+    try:
+        with pytest.raises(RateLimiterUnavailableError):
+            limiter.check_login_attempt(
+                client_ip="192.0.2.90",
+                normalized_email="redis-down@example.com",
+            )
+    finally:
+        client.close()
 
 
 def test_cli_create_user_and_claim_profile(db_session: Session) -> None:

@@ -165,6 +165,118 @@ def test_email_verification_replaces_password_on_legacy_pending_account(
     assert owner_login.status_code == 200
 
 
+def test_email_verification_token_cannot_replace_password_on_active_account(
+    unauthenticated_client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    _enable_registration(monkeypatch)
+    from app.auth.security import hash_password, verify_password
+    from app.models.enums import AccountStatus
+
+    user = User(
+        email="active-old-verification@example.com",
+        password_hash=hash_password("ExistingOwnerPassword123!"),
+        status=AccountStatus.ACTIVE.value,
+        is_active=True,
+        email_verified_at=datetime.now(UTC),
+    )
+    db_session.add(user)
+    db_session.flush()
+    _, raw_token = ActionTokenService.issue_token(
+        db_session,
+        user_id=user.id,
+        purpose=ActionTokenPurpose.EMAIL_VERIFICATION,
+        ttl=timedelta(hours=1),
+    )
+    db_session.commit()
+    original_hash = user.password_hash
+
+    response = unauthenticated_client.post(
+        "/api/v1/auth/verify-email",
+        json={"token": raw_token, "new_password": "UnauthorizedReplacement789!"},
+    )
+
+    assert response.status_code == 400
+    db_session.refresh(user)
+    assert user.password_hash == original_hash
+    assert user.password_reset_required is False
+    assert verify_password(user.password_hash, "ExistingOwnerPassword123!")
+    token = db_session.scalar(
+        select(AccountActionToken).where(AccountActionToken.user_id == user.id)
+    )
+    assert token is not None and token.consumed_at is None
+
+
+def test_duplicate_registration_does_not_revoke_pending_verification_token(
+    unauthenticated_client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    _enable_registration(monkeypatch)
+    email = "pending-duplicate@example.com"
+    initial = unauthenticated_client.post("/api/v1/auth/register", json={"email": email})
+    assert initial.status_code == 202
+    user = db_session.scalar(select(User).where(User.email == email))
+    assert user is not None
+    initial_token = db_session.scalar(
+        select(AccountActionToken).where(
+            AccountActionToken.user_id == user.id,
+            AccountActionToken.purpose == ActionTokenPurpose.EMAIL_VERIFICATION.value,
+        )
+    )
+    assert initial_token is not None and initial_token.revoked_at is None
+
+    for _ in range(3):
+        duplicate = unauthenticated_client.post(
+            "/api/v1/auth/register",
+            json={"email": email},
+        )
+        assert duplicate.status_code == 202
+        assert duplicate.json() == initial.json()
+
+    db_session.refresh(initial_token)
+    assert initial_token.revoked_at is None
+    assert (
+        db_session.scalar(
+            select(EmailOutbox.id).where(
+                EmailOutbox.user_id == user.id,
+                EmailOutbox.template_name == "email_verification",
+            )
+        )
+        is not None
+    )
+    assert (
+        len(
+            db_session.scalars(
+                select(EmailOutbox.id).where(
+                    EmailOutbox.user_id == user.id,
+                    EmailOutbox.template_name == "email_verification",
+                )
+            ).all()
+        )
+        == 1
+    )
+
+    # Deliberate resend remains available behind its IP and account limits.
+    resent = unauthenticated_client.post(
+        "/api/v1/auth/resend-verification",
+        json={"email": email},
+    )
+    assert resent.status_code == 202
+    db_session.refresh(initial_token)
+    assert initial_token.revoked_at is not None
+    active_tokens = db_session.scalars(
+        select(AccountActionToken).where(
+            AccountActionToken.user_id == user.id,
+            AccountActionToken.purpose == ActionTokenPurpose.EMAIL_VERIFICATION.value,
+            AccountActionToken.consumed_at.is_(None),
+            AccountActionToken.revoked_at.is_(None),
+        )
+    ).all()
+    assert len(active_tokens) == 1
+
+
 def test_only_one_concurrent_transaction_can_consume_a_token(
     db_session: Session,
     test_engine: Engine,
