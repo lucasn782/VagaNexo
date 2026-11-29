@@ -13,6 +13,7 @@ from app.models.education import Education
 from app.models.email_outbox import EmailOutbox
 from app.models.experience import WorkExperience
 from app.models.language import Language
+from app.models.mfa import MfaChallenge, MfaCredential, MfaEnrollment, MfaRecoveryCode
 from app.models.preference import JobPreferences
 from app.models.project import Project
 from app.models.resume_document import ResumeDocument
@@ -30,6 +31,10 @@ __all__ = [
     "EmailOutbox",
     "JobPreferences",
     "Language",
+    "MfaChallenge",
+    "MfaCredential",
+    "MfaEnrollment",
+    "MfaRecoveryCode",
     "Project",
     "ResumeDocument",
     "ResumeExtraction",

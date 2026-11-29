@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { MfaSettings } from "@/components/auth/mfa-settings";
 import {
   ApiError,
   changePasswordRequest,
@@ -110,13 +111,15 @@ export default function SecuritySettingsPage() {
       <header className="flex items-center justify-between border-b border-border pb-4">
         <div>
           <h1 className="text-xl font-semibold">Security settings</h1>
-          <p className="text-sm text-muted-foreground">Manage your password and active sessions.</p>
+          <p className="text-sm text-muted-foreground">Manage sign-in verification, passwords, and sessions.</p>
         </div>
         <Link href="/" className="text-sm underline">Back to profiles</Link>
       </header>
 
       {message ? <p role="status" className="text-sm">{message}</p> : null}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+
+      <MfaSettings onSessionsChanged={loadSessions} />
 
       <section className="space-y-4 rounded-lg border border-border bg-card p-5">
         <h2 className="font-medium">Change password</h2>

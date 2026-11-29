@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -25,6 +26,10 @@ TEST_DATABASE_NAME = "vaganexo_test"
 ALLOWED_TEST_DATABASES = {"vaganexo_test", "vaganexo_migration_test"}
 
 PROFILE_TABLES = (
+    "mfa_recovery_codes",
+    "mfa_challenges",
+    "mfa_enrollments",
+    "mfa_credentials",
     "resume_extractions",
     "resume_documents",
     "job_preferences",
@@ -78,6 +83,31 @@ def _run_test_migrations(engine: Engine) -> None:
             raise RuntimeError("refusing to run migrations against an unauthorized database")
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
+
+
+@pytest.fixture()
+def isolated_migration_engine() -> Iterator[Engine]:
+    name = "vaganexo_migration_test"
+    url = _test_database_url().set(database=name)
+    _ensure_database(url)
+    schema = f"migration_{uuid4().hex}"
+    admin = create_engine(url)
+    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
+    try:
+        with admin.begin() as connection:
+            if connection.scalar(text("SELECT current_database()")) != name:
+                raise RuntimeError("refusing migration fixture outside its test database")
+            connection.execute(text(f"CREATE SCHEMA {schema}"))
+        try:
+            yield engine
+        finally:
+            engine.dispose()
+            with admin.begin() as connection:
+                if connection.scalar(text("SELECT current_database()")) != name:
+                    raise RuntimeError("refusing migration cleanup outside its test database")
+                connection.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+    finally:
+        admin.dispose()
 
 
 @pytest.fixture(scope="session")

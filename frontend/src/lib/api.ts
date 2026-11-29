@@ -44,6 +44,10 @@ export function clearInMemoryCsrfToken(): void {
   // token instead of racing and invalidating each other.
 }
 
+export function setInMemoryCsrfToken(token: string): void {
+  inMemoryCsrfToken = token;
+}
+
 async function ensureCsrfToken(): Promise<string> {
   if (inMemoryCsrfToken) {
     return inMemoryCsrfToken;
@@ -78,6 +82,8 @@ const PUBLIC_AUTH_MUTATIONS = new Set([
   "/api/v1/auth/resend-verification",
   "/api/v1/auth/forgot-password",
   "/api/v1/auth/reset-password",
+  "/api/v1/auth/mfa/challenge/verify",
+  "/api/v1/auth/mfa/challenge/cancel",
 ]);
 
 export async function apiRequest<T>(
@@ -141,19 +147,41 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+export type MfaMethod = "totp" | "recovery_code";
+export type AuthenticatedLogin = { user: AuthUser; csrf_token: string };
+export type LoginResult = AuthenticatedLogin | {
+  status: "mfa_required";
+  expires_in: number;
+  methods: MfaMethod[];
+};
+
 export async function loginRequest(
   email: string,
   password: string,
-): Promise<AuthUser> {
-  const data = await apiRequest<{ user: AuthUser; csrf_token: string }>(
+): Promise<LoginResult> {
+  return apiRequest<LoginResult>(
     "/api/v1/auth/login",
     {
       method: "POST",
       body: JSON.stringify({ email, password }),
     },
   );
-  inMemoryCsrfToken = data.csrf_token;
-  return data.user;
+}
+
+export function verifyMfaRequest(method: MfaMethod, code: string): Promise<AuthenticatedLogin> {
+  return apiRequest("/api/v1/auth/mfa/challenge/verify", {
+    method: "POST",
+    headers: { "X-MFA-Request": "1" },
+    body: JSON.stringify({ method, code }),
+    cache: "no-store",
+  });
+}
+
+export function cancelMfaRequest(): Promise<void> {
+  return apiRequest("/api/v1/auth/mfa/challenge/cancel", {
+    method: "POST",
+    headers: { "X-MFA-Request": "1" },
+  });
 }
 
 export async function logoutRequest(): Promise<void> {

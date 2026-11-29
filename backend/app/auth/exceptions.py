@@ -69,3 +69,18 @@ class RegistrationDisabledError(AuthError):
 class OutboxEncryptionError(AuthError):
     status_code = 500
     detail = "email outbox encryption configuration error"
+
+
+class MfaVerificationError(AuthError):
+    detail = "MFA verification failed or has expired"
+
+
+class MfaEncryptionError(AuthError):
+    status_code = 503
+    detail = "MFA encryption unavailable"
+
+
+class MfaRequired(Exception):
+    def __init__(self, token: str) -> None:
+        super().__init__("MFA required")
+        self.token = token
