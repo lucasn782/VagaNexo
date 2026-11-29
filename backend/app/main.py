@@ -7,7 +7,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from psycopg import OperationalError as PsycopgOperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError, TimeoutError
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
@@ -20,6 +21,25 @@ from app.profile.exceptions import ProfileEngineError
 from app.resume_import.exceptions import ResumeImportError
 
 logger = logging.getLogger(__name__)
+
+
+def _is_transient_database_unavailable(exc: SQLAlchemyError) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    if not isinstance(exc, OperationalError):
+        return False
+
+    original = exc.orig
+    sqlstate = getattr(original, "sqlstate", None)
+    if sqlstate is None:
+        return isinstance(original, PsycopgOperationalError)
+    return sqlstate.startswith("08") or sqlstate in {
+        "55P03",  # lock_not_available after lock_timeout
+        "57014",  # query_canceled after statement_timeout
+        "57P01",  # admin_shutdown
+        "57P02",  # crash_shutdown
+        "57P03",  # cannot_connect_now
+    }
 
 
 @asynccontextmanager
@@ -100,9 +120,16 @@ def create_app() -> FastAPI:
     @application.exception_handler(SQLAlchemyError)
     async def handle_database_error(
         _request: Request,
-        _exc: SQLAlchemyError,
+        exc: SQLAlchemyError,
     ) -> JSONResponse:
-        logger.error("Database error while handling a request (%s)", type(_exc).__name__)
+        if _is_transient_database_unavailable(exc):
+            logger.warning("Database temporarily unavailable (%s)", type(exc).__name__)
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "service temporarily unavailable"},
+                headers={"Retry-After": "1", "Cache-Control": "no-store"},
+            )
+        logger.error("Database error while handling a request (%s)", type(exc).__name__)
         return JSONResponse(
             status_code=500,
             content={"detail": "database operation failed"},

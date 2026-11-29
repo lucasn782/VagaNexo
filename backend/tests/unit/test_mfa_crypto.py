@@ -42,6 +42,29 @@ def test_secret_keyring_authenticates_owner_version_purpose_and_ciphertext() -> 
             )
 
 
+def test_secret_key_rotation_keeps_old_records_readable_and_writes_new_version() -> None:
+    old_key = base64.urlsafe_b64encode(bytes(range(32))).decode()
+    new_key = base64.urlsafe_b64encode(bytes(reversed(range(32)))).decode()
+    old_settings = Settings(auth_mfa_encryption_keys=f"1:{old_key}")
+    rotated_settings = Settings(auth_mfa_encryption_keys=f"1:{old_key},2:{new_key}")
+    user, old_record, new_record = uuid4(), uuid4(), uuid4()
+    secret = pyotp.random_base32()
+
+    old_blob, old_version = encrypt_secret(old_settings, secret, user, old_record, "credential")
+    assert old_version == 1
+    assert (
+        decrypt_secret(rotated_settings, old_blob, old_version, user, old_record, "credential")
+        == secret
+    )
+
+    new_blob, new_version = encrypt_secret(rotated_settings, secret, user, new_record, "credential")
+    assert new_version == 2
+    assert (
+        decrypt_secret(rotated_settings, new_blob, new_version, user, new_record, "credential")
+        == secret
+    )
+
+
 def test_totp_window_and_rfc_vector() -> None:
     # RFC 6238 Appendix B, SHA-1 at Unix time 59. The six digit value is its suffix.
     secret = base64.b32encode(b"12345678901234567890").decode()

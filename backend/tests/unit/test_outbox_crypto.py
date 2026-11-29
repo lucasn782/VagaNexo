@@ -75,3 +75,39 @@ def test_outbox_crypto_authenticates_ciphertext_nonce_aad_and_key() -> None:
             outbox_id="outbox-a",
             template_name="email_verification",
         )
+
+
+def test_outbox_key_rotation_reads_old_records_and_writes_active_version() -> None:
+    old_key = base64.urlsafe_b64encode(bytes(range(32))).decode()
+    new_key = base64.urlsafe_b64encode(bytes(reversed(range(32)))).decode()
+    old_crypto = OutboxCrypto.from_settings(_settings(value=f"1:{old_key}"))
+    rotated_crypto = OutboxCrypto.from_settings(_settings(value=f"1:{old_key},2:{new_key}"))
+    old_payload = {"token": "synthetic-old-version"}
+    old_record = old_crypto.encrypt_payload(
+        old_payload, outbox_id="outbox-old", template_name="verification"
+    )
+    assert old_record.key_version == 1
+    assert (
+        rotated_crypto.decrypt_payload(
+            old_record.ciphertext_b64,
+            key_version=old_record.key_version,
+            outbox_id="outbox-old",
+            template_name="verification",
+        )
+        == old_payload
+    )
+
+    new_payload = {"token": "synthetic-new-version"}
+    new_record = rotated_crypto.encrypt_payload(
+        new_payload, outbox_id="outbox-new", template_name="verification"
+    )
+    assert new_record.key_version == 2
+    assert (
+        rotated_crypto.decrypt_payload(
+            new_record.ciphertext_b64,
+            key_version=new_record.key_version,
+            outbox_id="outbox-new",
+            template_name="verification",
+        )
+        == new_payload
+    )
