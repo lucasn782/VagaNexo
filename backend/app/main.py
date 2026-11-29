@@ -3,6 +3,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -41,12 +43,24 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-CSRF-Token", "Accept"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-MFA-Request", "Accept"],
     )
     application.include_router(health_router)
     application.include_router(auth_router)
     application.include_router(profiles_router)
     application.include_router(resume_documents_router)
+
+    @application.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        if request.url.path.startswith("/api/v1/auth/mfa/"):
+            return JSONResponse(
+                status_code=422,
+                content={"detail": "invalid MFA request"},
+                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+            )
+        return await request_validation_exception_handler(request, exc)
 
     @application.exception_handler(AuthError)
     async def handle_auth_error(
@@ -85,7 +99,7 @@ def create_app() -> FastAPI:
         _request: Request,
         _exc: SQLAlchemyError,
     ) -> JSONResponse:
-        logger.exception("Database error while handling a request")
+        logger.error("Database error while handling a request (%s)", type(_exc).__name__)
         return JSONResponse(
             status_code=500,
             content={"detail": "database operation failed"},

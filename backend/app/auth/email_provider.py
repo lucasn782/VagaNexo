@@ -179,6 +179,25 @@ def render_password_changed_email(*, recipient_email: str) -> TransactionalEmail
     )
 
 
+def render_mfa_notice(recipient_email: str, event: str) -> TransactionalEmail:
+    actions = {
+        "mfa_enabled": "Two-factor authentication was enabled",
+        "mfa_disabled": "Two-factor authentication was disabled",
+        "mfa_recovery_regenerated": "Your recovery codes were replaced",
+        "mfa_recovery_used": "A recovery code was used to sign in",
+    }
+    if event not in actions:
+        raise EmailDeliveryError("unsupported MFA notification")
+    action = actions[event]
+    followup = "If you did not do this, reset your password and review your active sessions."
+    return TransactionalEmail(
+        to_email=recipient_email,
+        subject=f"VagaNexo AI security notice: {action}",
+        text_body=f"{action}. {followup}",
+        html_body=f"<p>{action}.</p><p>{followup}</p>",
+    )
+
+
 def build_email_provider(settings: Settings | None = None) -> EmailProvider:
     current = settings or get_settings()
     if current.mail_provider == "smtp":

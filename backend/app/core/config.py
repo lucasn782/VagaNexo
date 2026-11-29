@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     auth_email_outbox_retention_days: int = 30
     auth_cleanup_batch_size: int = 1000
     auth_trusted_proxies: list[str] = []
+    auth_mfa_encryption_keys: SecretStr = SecretStr("")
 
     # Account lifecycle tokens, transactional email, and outbox encryption
     app_public_base_url: str = "http://127.0.0.1:3000"
@@ -86,6 +87,13 @@ class Settings(BaseSettings):
     ai_base_url: str = "http://127.0.0.1:11434/v1"
     ai_model: str = "llama3.1"
     ai_api_key: SecretStr = SecretStr("")
+
+    @field_validator("auth_session_cookie_name")
+    @classmethod
+    def session_cookie_is_distinct(cls, name: str) -> str:
+        if name == "vaganexo_mfa_challenge":
+            raise ValueError("session and MFA challenge cookies must have different names")
+        return name
 
 
 @lru_cache

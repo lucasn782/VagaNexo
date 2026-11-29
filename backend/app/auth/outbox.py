@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.auth.email_provider import (
     EmailDeliveryError,
     EmailProvider,
+    render_mfa_notice,
     render_password_changed_email,
     render_password_reset_email,
     render_verification_email,
@@ -34,6 +35,24 @@ def _utcnow() -> datetime:
 
 class EmailOutboxService:
     """Persist encrypted email jobs atomically and deliver them idempotently."""
+
+    @staticmethod
+    def enqueue_mfa_notice(
+        session: Session,
+        *,
+        user_id: uuid.UUID,
+        recipient_email: str,
+        event: str,
+        settings: Settings,
+    ) -> EmailOutbox:
+        return EmailOutboxService._enqueue(
+            session,
+            user_id=user_id,
+            recipient_email=recipient_email,
+            template_name=event,
+            payload={},
+            settings=settings,
+        )
 
     @staticmethod
     def enqueue_verification_email(
@@ -288,7 +307,7 @@ class EmailOutboxService:
                 .execution_options(populate_existing=True)
             )
             token_is_current = False
-            if entry.template_name == "password_changed":
+            if entry.template_name == "password_changed" or entry.template_name.startswith("mfa_"):
                 token_is_current = user is not None
             elif entry.template_name in {"email_verification", "password_reset"}:
                 expected_status = (
@@ -355,6 +374,8 @@ class EmailOutboxService:
                 )
             elif entry.template_name == "password_changed":
                 message = render_password_changed_email(recipient_email=entry.recipient_email)
+            elif entry.template_name.startswith("mfa_"):
+                message = render_mfa_notice(entry.recipient_email, entry.template_name)
             else:
                 raise OutboxEncryptionError("unsupported email template")
             provider.send(message)

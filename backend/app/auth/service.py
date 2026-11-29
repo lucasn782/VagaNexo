@@ -16,9 +16,11 @@ from app.auth.exceptions import (
     InvalidActionTokenError,
     InvalidCredentialsError,
     InvalidUserDataError,
+    MfaRequired,
     RegistrationDisabledError,
     UserAlreadyExistsError,
 )
+from app.auth.mfa import credential_for, invalidate_mfa_transients, issue_challenge
 from app.auth.outbox import EmailOutboxService
 from app.auth.rate_limit import RateLimiter, RedisLoginRateLimiter
 from app.auth.security import (
@@ -336,6 +338,21 @@ class AuthService:
         if needs_rehash(current_password_hash):
             user.password_hash = hash_password(password)
 
+        credential = credential_for(self.session, user.id)
+        if credential is not None:
+            challenge = issue_challenge(self.session, credential)
+            self.session.commit()
+            raise MfaRequired(challenge)
+
+        raw_session_token, raw_csrf_token = self._create_session(
+            user, ip_prefix, user_agent_summary
+        )
+        self.session.commit()
+        return user, raw_session_token, raw_csrf_token
+
+    def _create_session(
+        self, user: User, ip_prefix: str | None, user_agent_summary: str | None
+    ) -> tuple[str, str]:
         raw_session_token = generate_session_token()
         raw_csrf_token = generate_csrf_token()
         now = _utcnow()
@@ -350,8 +367,7 @@ class AuthService:
             user_agent_summary=user_agent_summary,
         )
         self.session.add(auth_session)
-        self.session.commit()
-        return user, raw_session_token, raw_csrf_token
+        return raw_session_token, raw_csrf_token
 
     def get_active_session(self, raw_session_token: str | None) -> tuple[AuthSession, User]:
         if not raw_session_token:
@@ -359,7 +375,9 @@ class AuthService:
 
         token_digest = hash_token(raw_session_token)
         auth_session = self.session.scalar(
-            select(AuthSession).where(AuthSession.token_hash == token_digest)
+            select(AuthSession)
+            .where(AuthSession.token_hash == token_digest)
+            .execution_options(populate_existing=True)
         )
         if auth_session is None:
             raise AuthenticationRequiredError()
@@ -372,7 +390,11 @@ class AuthService:
         if auth_session.revoked_at is not None or expires_at <= now:
             raise AuthenticationRequiredError("session expired or revoked")
 
-        user = self.session.scalar(select(User).where(User.id == auth_session.user_id))
+        user = self.session.scalar(
+            select(User)
+            .where(User.id == auth_session.user_id)
+            .execution_options(populate_existing=True)
+        )
         if (
             user is None
             or user.status != AccountStatus.ACTIVE.value
@@ -513,6 +535,7 @@ class AuthService:
             .values(revoked_at=now)
         )
         self._revoke_unused_password_reset_tokens(user.id, now)
+        invalidate_mfa_transients(self.session, user.id)
         outbox_id = self._enqueue_password_changed_notification(user)
         self.session.commit()
         dispatch_outbox_email(outbox_id)
@@ -557,11 +580,13 @@ class AuthService:
             raise InvalidUserDataError("new password must differ from the current password")
 
         now = _utcnow()
+        original_token_hash = current_session.token_hash
         locked_session = self.session.scalar(
             select(AuthSession)
             .where(
                 AuthSession.id == current_session.id,
                 AuthSession.user_id == user.id,
+                AuthSession.token_hash == original_token_hash,
                 AuthSession.revoked_at.is_(None),
                 AuthSession.expires_at > now,
             )
@@ -593,6 +618,7 @@ class AuthService:
         current_session.ip_prefix = ip_prefix
         current_session.user_agent_summary = user_agent_summary
         self._revoke_unused_password_reset_tokens(user.id, now)
+        invalidate_mfa_transients(self.session, user.id)
         outbox_id = self._enqueue_password_changed_notification(user)
         self.session.commit()
         dispatch_outbox_email(outbox_id)

@@ -13,9 +13,19 @@ from app.models.account_action_token import AccountActionToken
 from app.models.auth_session import AuthSession
 from app.models.email_outbox import EmailOutbox
 from app.models.enums import EmailOutboxStatus
+from app.models.mfa import MfaChallenge, MfaEnrollment, MfaRecoveryCode
 
 
-def _delete_in_chunks[ModelType: (AuthSession, AccountActionToken, EmailOutbox)](
+def _delete_in_chunks[
+    ModelType: (
+        AuthSession,
+        AccountActionToken,
+        EmailOutbox,
+        MfaChallenge,
+        MfaEnrollment,
+        MfaRecoveryCode,
+    )
+](
     session: Session,
     *,
     model: type[ModelType],
@@ -86,3 +96,34 @@ def purge_expired_auth_data(
         batch_size=batch_size,
     )
     return {"sessions": sessions, "tokens": tokens, "outbox": outbox}
+
+
+def purge_expired_mfa_data(
+    session: Session,
+    *,
+    settings: Settings | None = None,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    current = settings or get_settings()
+    instant = now or datetime.now(UTC)
+    batch_size = max(1, min(current.auth_cleanup_batch_size, 5000))
+    return {
+        "mfa_enrollments": _delete_in_chunks(
+            session,
+            model=MfaEnrollment,
+            predicate=MfaEnrollment.expires_at <= instant,
+            batch_size=batch_size,
+        ),
+        "mfa_challenges": _delete_in_chunks(
+            session,
+            model=MfaChallenge,
+            predicate=MfaChallenge.expires_at <= instant,
+            batch_size=batch_size,
+        ),
+        "mfa_recovery_codes": _delete_in_chunks(
+            session,
+            model=MfaRecoveryCode,
+            predicate=MfaRecoveryCode.consumed_at < instant - timedelta(days=30),
+            batch_size=batch_size,
+        ),
+    }
