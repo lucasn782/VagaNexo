@@ -102,6 +102,9 @@ export default function LoginPage() {
         </form>
 
         <div className="mt-4 flex flex-col gap-1.5 text-center text-xs text-muted-foreground">
+          <Link href="/forgot-password" className="underline hover:text-foreground">
+            Forgot password?
+          </Link>
           <Link href="/register" className="underline hover:text-foreground">
             Create an account
           </Link>

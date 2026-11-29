@@ -21,6 +21,8 @@ class AuthSession(UUIDPrimaryKeyMixin, Base):
     __table_args__ = (
         Index("ix_auth_sessions_user_id", "user_id"),
         Index("ix_auth_sessions_expires_at", "expires_at"),
+        Index("ix_auth_sessions_user_revoked_expires", "user_id", "revoked_at", "expires_at"),
+        Index("ix_auth_sessions_revoked_at", "revoked_at"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -47,5 +49,7 @@ class AuthSession(UUIDPrimaryKeyMixin, Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    ip_prefix: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent_summary: Mapped[str | None] = mapped_column(String(160), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="sessions")
