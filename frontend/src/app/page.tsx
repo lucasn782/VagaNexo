@@ -58,6 +58,7 @@ export default function Home() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <Link href="/applications" className="text-sm underline">Candidaturas</Link>
           <Link href="/settings/security" className="text-sm underline">
             Security settings
           </Link>

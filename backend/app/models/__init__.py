@@ -5,6 +5,7 @@ Alembic and the test fixtures see the complete schema.
 """
 
 from app.models.account_action_token import AccountActionToken
+from app.models.application import ApplicationRecord, ApplicationTransition
 from app.models.auth_session import AuthSession
 from app.models.base import Base
 from app.models.candidate_profile import CandidateProfile
@@ -23,6 +24,8 @@ from app.models.user import User
 
 __all__ = [
     "AccountActionToken",
+    "ApplicationRecord",
+    "ApplicationTransition",
     "AuthSession",
     "Base",
     "CandidateProfile",
