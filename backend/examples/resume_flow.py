@@ -20,19 +20,11 @@ JOB_OUTPUT = {
 RESUME_OUTPUT = {
     "rewrites": [
         {
-            "suggestion": "Desenvolvi relatórios usando Python.",
-            "section_id": "s1",
-            "excerpt": "Criei relatórios em Python",
+            "source_span_id": "span_0",
             "requirement_index": 0,
         }
     ],
-    "gaps": [
-        {
-            "kind": "confirm",
-            "message": "Confirme se possui experiência com SQL.",
-            "requirement_index": 1,
-        }
-    ],
+    "gaps": [{"requirement_index": 1}],
 }
 
 

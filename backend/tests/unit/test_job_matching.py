@@ -96,6 +96,9 @@ def test_http_transport_complete_flow_and_untrusted_description() -> None:
     )
     prompt = json.loads(requests[0].content)["messages"][0]["content"]
     assert "untrusted data" in prompt
+    assert "exactly one raw JSON object" in prompt
+    assert "no Markdown fences" in prompt
+    assert "no prefix" in prompt and "no suffix" in prompt
     assert json.loads(prompt.split("JOB_JSON=", 1)[1])["description"] == injection
     assert match_profile_to_job(PROFILE, extracted).required[0].status == "literal_match"
 
@@ -121,6 +124,7 @@ def test_invalid_job(job: Any) -> None:
     "output",
     [
         "bad json",
+        '```json\n{"requirements":[]}\n```',
         "{}",
         '{"requirements":[],"extra":1}',
         '{"requirements":[{"skill":"Python","classification":"wrong",'

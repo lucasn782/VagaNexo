@@ -128,9 +128,7 @@ def client_context() -> Any:
     output = {
         "rewrites": [
             {
-                "section_id": "s1",
-                "excerpt": "Python",
-                "suggestion": "Usei Python.",
+                "source_span_id": "span_0",
                 "requirement_index": 0,
             }
         ],
@@ -275,7 +273,7 @@ def test_real_session_and_ownership_to_simulated_extracted_read(client_context: 
         headers={"origin": "http://localhost:3000", "x-csrf-token": CSRF},
     )
     assert response.status_code == 200
-    assert response.json()["rewrites"][0]["excerpt"] == "Python"
+    assert response.json()["rewrites"][0]["excerpt"] == "Criei relatórios em Python."
     assert storage.read_count == 0 and session.closed
 
 

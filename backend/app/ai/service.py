@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from app.ai.fake import FakeMode, FakeTextProvider
+from app.ai.fake import FakeMode, FakeResponse, FakeTextProvider
 from app.ai.openai_compatible import OpenAICompatibleProvider, validate_local_base_url
 from app.ai.provider import (
     GenerationTimeoutError,
@@ -83,7 +83,7 @@ def build_text_service(
     config: ProviderConfig,
     *,
     fake_mode: FakeMode = "success",
-    fake_response: str = "Resposta simulada.",
+    fake_response: FakeResponse = "Resposta simulada.",
     transport_factory: Callable[[], httpx.AsyncBaseTransport] | None = None,
 ) -> TextGenerationService:
     config.validate()

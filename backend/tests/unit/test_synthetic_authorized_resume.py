@@ -53,7 +53,7 @@ def test_owner_uses_real_ownership_and_receives_unmodified_source() -> None:
     result = asyncio.run(flow.suggest(actor(), PROFILE, DOCUMENT))
     assert session.queries == 2 and source.read_count == 1
     assert result.original_sections[0].text == "Criei relatórios em Python."
-    assert result.rewrites[0].excerpt == "Criei relatórios em Python"
+    assert result.rewrites[0].excerpt == "Criei relatórios em Python."
     assert result.gaps[0].requirement_index == 1
 
 
@@ -108,7 +108,8 @@ def test_http_mock_payload_uses_explicit_allowlist() -> None:
     body = json.loads(requests[0].content)
     prompt = body["messages"][0]["content"]
     payload = json.loads(prompt.split("RESUME_DATA=", 1)[1])
-    assert set(payload) == {"sections", "job", "requirements", "profile_skills"}
+    assert set(payload) == {"source_spans", "job", "requirements", "profile_skills"}
+    assert payload["source_spans"][0]["text"] == "Criei relatórios em Python."
     for forbidden in (
         str(OWNER),
         str(PROFILE),

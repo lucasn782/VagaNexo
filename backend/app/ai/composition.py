@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 import httpx
 
+from app.ai.fake import FakeResponse
 from app.ai.service import ProviderConfig, TextGenerationService, build_text_service
 from app.core.config import Settings
 
@@ -23,7 +24,7 @@ def provider_config_from_settings(settings: Settings) -> ProviderConfig:
 def text_service_from_settings(
     settings: Settings,
     *,
-    fake_response: str = "Resposta simulada.",
+    fake_response: FakeResponse = "Resposta simulada.",
     transport_factory: Callable[[], httpx.AsyncBaseTransport] | None = None,
 ) -> TextGenerationService:
     return build_text_service(

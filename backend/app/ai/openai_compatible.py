@@ -18,6 +18,7 @@ from app.ai.provider import (
 
 MAX_HTTP_REQUEST_BYTES = 1_048_576
 MAX_HTTP_RESPONSE_BYTES = 262_144
+MAX_GENERATION_TOKENS = 4096
 
 
 def validate_local_base_url(base_url: str | None) -> str:
@@ -94,22 +95,31 @@ class OpenAICompatibleProvider:
         base_url: str | None,
         model: str,
         api_key: str | None = None,
+        max_tokens: int | None = None,
         transport_factory: Callable[[], httpx.AsyncBaseTransport] | None = None,
     ) -> None:
+        if max_tokens is not None and (
+            type(max_tokens) is not int or not 1 <= max_tokens <= MAX_GENERATION_TOKENS
+        ):
+            raise InvalidConfigurationError("AI provider configuration is invalid or unsupported")
         self._url = validate_local_base_url(base_url)
         self._model = model
         self._api_key = api_key
+        self._max_tokens = max_tokens
         self._transport_factory = transport_factory
 
     async def generate(self, request: TextRequest) -> TextResponse:
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         try:
+            request_body: dict[str, Any] = {
+                "model": self._model,
+                "messages": [{"role": "user", "content": request.text}],
+                "stream": False,
+            }
+            if self._max_tokens is not None:
+                request_body["max_tokens"] = self._max_tokens
             payload = json.dumps(
-                {
-                    "model": self._model,
-                    "messages": [{"role": "user", "content": request.text}],
-                    "stream": False,
-                },
+                request_body,
                 ensure_ascii=False,
                 separators=(",", ":"),
                 allow_nan=False,
