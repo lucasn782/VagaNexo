@@ -1,14 +1,12 @@
 """Test-only ASGI entry using real auth/session logic and a synthetic query collaborator."""
 
+import json
 import uuid
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from io import BytesIO
 from types import SimpleNamespace
 from typing import Annotated, Any, cast
 
 import pytest
-from examples.resume_flow import JOB, JOB_OUTPUT
 from examples.synthetic_access import DOCUMENT, OTHER, OTHER_PROFILE, OWNER, PROFILE, FixtureSession
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -32,11 +30,10 @@ from app.models.enums import ParsingStatus
 from app.models.resume_extraction import ResumeExtraction
 from app.models.user import User
 from app.profile.exceptions import ProfileEngineError
-from app.resume_import.exceptions import ResumeImportError
-from app.resume_import.storage import ResumeStorage
 
 TOKEN = "synthetic-session-token"
 CSRF = "synthetic-csrf-token"
+PERSISTED_RESUME_SENTINEL = "PERSISTED_USER_RESUME_SENTINEL_NOT_FOR_PROVIDER"
 
 
 class SessionRows(FixtureSession):
@@ -54,9 +51,7 @@ class SessionRows(FixtureSession):
         )
         self.user = User(id=OWNER, status="active", is_active=True, password_reset_required=False)
         self.closed = False
-        self.extraction_present = True
-        self.extracted_key = f"extracted/{PROFILE}/{DOCUMENT}.txt"
-        self.extracted_text = "Criei relatórios em Python."
+        self.extraction_queries = 0
 
     def __enter__(self) -> Any:
         self.closed = False
@@ -87,33 +82,9 @@ class SessionRows(FixtureSession):
                 )
             return None
         if entity is ResumeExtraction:
-            return (
-                SimpleNamespace(
-                    extracted_storage_key=self.extracted_key, extracted_text=self.extracted_text
-                )
-                if self.extraction_present and params.get("resume_document_id_1") == DOCUMENT
-                else None
-            )
+            self.extraction_queries += 1
+            return SimpleNamespace(extracted_text=PERSISTED_RESUME_SENTINEL)
         return super().scalar(statement)
-
-
-class MemoryStorage:
-    extracted_dir = "extracted"
-    canonical_extracted_key = ResumeStorage.canonical_extracted_key
-    owned_extracted_key = ResumeStorage.owned_extracted_key
-
-    def __init__(self) -> None:
-        self.read_count = 0
-        self.fail = False
-        self.content = "Criei relatórios em Python.".encode()
-
-    @contextmanager
-    def open_file(self, key: str) -> Any:
-        self.read_count += 1
-        if self.fail:
-            raise OSError("synthetic storage failure")
-        with BytesIO(self.content) as handle:
-            yield handle
 
 
 @pytest.fixture
@@ -122,7 +93,6 @@ def client_context() -> Any:
 
     session = SessionRows()
     source = FictionalSource()
-    storage = MemoryStorage()
     settings = Settings.model_construct()
     auth = AuthService(session, settings=settings, rate_limiter=InMemoryRateLimiter())  # type: ignore[arg-type]
     output = {
@@ -134,7 +104,13 @@ def client_context() -> Any:
         ],
         "gaps": [],
     }
-    provider = build_text_service(ProviderConfig("fake", "test"), fake_response=json.dumps(output))
+    provider_inputs: list[str] = []
+
+    def fake_response(request: Any) -> str:
+        provider_inputs.append(request.text)
+        return json.dumps(output)
+
+    provider = build_text_service(ProviderConfig("fake", "test"), fake_response=fake_response)
     flow = SyntheticAuthorizedResume(
         session=session,
         source=source,
@@ -150,10 +126,6 @@ def client_context() -> Any:
 
     @app.exception_handler(ProfileEngineError)
     async def profile_error(_: Request, error: ProfileEngineError) -> JSONResponse:
-        return JSONResponse({"detail": error.detail}, status_code=error.status_code)
-
-    @app.exception_handler(ResumeImportError)
-    async def import_error(_: Request, error: ResumeImportError) -> JSONResponse:
         return JSONResponse({"detail": error.detail}, status_code=error.status_code)
 
     @app.exception_handler(TextGenerationError)
@@ -181,18 +153,12 @@ def client_context() -> Any:
             profile_id=profile_id,
             document_id=document_id,
             session_factory=lambda: cast(Session, session),
-            storage=cast(ResumeStorage, storage),
             intelligence=ResumeIntelligence(provider),
-            policy="synthetic-only",
-            job=JOB,
-            requirements=JOB_OUTPUT,
         )
         return result.model_dump()
 
-    client_storage = storage
-
     with TestClient(app) as client:
-        yield client, session, source, client_storage
+        yield client, session, source, provider_inputs
 
 
 def send(
@@ -237,7 +203,7 @@ def test_session_cookie_csrf_ownership_success(client_context: Any) -> None:
     ],
 )
 def test_denials_precede_fictional_read(client_context: Any, case: str) -> None:
-    client, session, source, _ = client_context
+    client, session, source, provider_inputs = client_context
     options: dict[str, Any] = {}
     if case == "missing":
         options["cookie"] = None
@@ -263,10 +229,11 @@ def test_denials_precede_fictional_read(client_context: Any, case: str) -> None:
     result = send(client, **options)
     assert result.status_code in {401, 403, 404}
     assert source.read_count == 0
+    assert session.extraction_queries == 0 and not provider_inputs
 
 
-def test_real_session_and_ownership_to_simulated_extracted_read(client_context: Any) -> None:
-    client, session, _, storage = client_context
+def test_persisted_resume_sentinel_never_reaches_provider(client_context: Any) -> None:
+    client, session, source, provider_inputs = client_context
     client.cookies.set("vaganexo_session", TOKEN)
     response = client.post(
         f"/isolated-read/{PROFILE}/{DOCUMENT}",
@@ -274,12 +241,44 @@ def test_real_session_and_ownership_to_simulated_extracted_read(client_context: 
     )
     assert response.status_code == 200
     assert response.json()["rewrites"][0]["excerpt"] == "Criei relatórios em Python."
-    assert storage.read_count == 0 and session.closed
+    assert session.closed and source.read_count == 0
+    assert session.extraction_queries == 0
+    assert len(provider_inputs) == 1
+    payload = json.loads(provider_inputs[0].split("RESUME_DATA=", 1)[1])
+    assert payload["source_spans"][0]["text"] == "Criei relatórios em Python."
+    assert PERSISTED_RESUME_SENTINEL not in provider_inputs[0]
 
 
-@pytest.mark.parametrize("case", ["foreign", "wrong_profile", "missing_extraction"])
-def test_authorized_read_denials_do_not_read_storage(client_context: Any, case: str) -> None:
-    client, session, _, storage = client_context
+def test_synthetic_entry_does_not_accept_caller_supplied_source() -> None:
+    session = SessionRows()
+    provider_inputs: list[str] = []
+
+    def fake_response(request: Any) -> str:
+        provider_inputs.append(request.text)
+        return "{}"
+
+    with pytest.raises(TypeError, match="unexpected keyword argument 'source'"):
+        isolated_resume_suggestions(
+            actor=session.user,
+            profile_id=PROFILE,
+            document_id=DOCUMENT,
+            session_factory=lambda: cast(Session, session),
+            source=FictionalSource(),  # type: ignore[call-arg]
+            intelligence=ResumeIntelligence(
+                build_text_service(ProviderConfig("fake", "test"), fake_response=fake_response)
+            ),
+        )
+
+    assert session.queries == 0
+    assert session.extraction_queries == 0
+    assert not provider_inputs
+
+
+@pytest.mark.parametrize("case", ["foreign", "wrong_profile"])
+def test_authorized_read_denials_do_not_read_fixture_or_extraction(
+    client_context: Any, case: str
+) -> None:
+    client, session, source, provider_inputs = client_context
     client.cookies.set("vaganexo_session", TOKEN)
     profile = PROFILE
     if case == "foreign":
@@ -287,40 +286,10 @@ def test_authorized_read_denials_do_not_read_storage(client_context: Any, case: 
         session.auth_session.user_id = OTHER
     if case == "wrong_profile":
         profile = OTHER_PROFILE
-    if case == "missing_extraction":
-        session.extraction_present = False
     response = client.post(
         f"/isolated-read/{profile}/{DOCUMENT}",
         headers={"origin": "http://localhost:3000", "x-csrf-token": CSRF},
     )
     assert response.status_code == 404
-    assert storage.read_count == 0
-
-
-def test_authoritative_size_limit(client_context: Any) -> None:
-    client, session, _, storage = client_context
-    client.cookies.set("vaganexo_session", TOKEN)
-    session.extracted_text = "x" * 20_001
-    response = client.post(
-        f"/isolated-read/{PROFILE}/{DOCUMENT}",
-        headers={"origin": "http://localhost:3000", "x-csrf-token": CSRF},
-    )
-    assert response.status_code == 422
-    assert session.closed and storage.read_count == 0
-
-
-@pytest.mark.parametrize("key", [None, "foreign/path.txt"])
-def test_missing_or_divergent_mirror_does_not_override_authoritative_text(
-    client_context: Any, key: Any
-) -> None:
-    client, session, _, storage = client_context
-    client.cookies.set("vaganexo_session", TOKEN)
-    session.extracted_key = key
-    storage.content = b"different untrusted mirror"
-    response = client.post(
-        f"/isolated-read/{PROFILE}/{DOCUMENT}",
-        headers={"origin": "http://localhost:3000", "x-csrf-token": CSRF},
-    )
-    assert response.status_code == 200
-    assert response.json()["original_sections"][0]["text"] == session.extracted_text
-    assert storage.read_count == 0
+    assert session.extraction_queries == 0
+    assert session.closed and source.read_count == 0 and not provider_inputs

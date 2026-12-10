@@ -2,10 +2,10 @@
 
 import json
 from collections.abc import Iterator
-from typing import Annotated, Any, cast
+from typing import Annotated, Any
 from uuid import UUID
 
-from examples.resume_flow import JOB, JOB_OUTPUT, RESUME_OUTPUT
+from examples.resume_flow import RESUME_OUTPUT
 from fastapi import Depends, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
@@ -28,7 +28,8 @@ from app.models.resume_document import ResumeDocument
 from app.models.resume_extraction import ResumeExtraction
 from app.models.user import User
 from app.profile.exceptions import ProfileEngineError
-from app.resume_import.storage import ResumeStorage
+
+PERSISTED_RESUME_SENTINEL = "PERSISTED_USER_RESUME_SENTINEL_NOT_FOR_PROVIDER"
 
 
 def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: Engine) -> None:
@@ -52,7 +53,7 @@ def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: En
     db_session.add(
         ResumeExtraction(
             resume_document_id=document.id,
-            extracted_text="Criei relatórios em Python.",
+            extracted_text=PERSISTED_RESUME_SENTINEL,
             parser_name="fictional",
             parser_version="1",
         )
@@ -63,6 +64,7 @@ def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: En
     read_sessions: list[Session] = []
     extraction_queries: list[str] = []
     calls: list[tuple[bool, bool]] = []
+    provider_inputs: list[str] = []
 
     def sessions() -> Iterator[Session]:
         with Session(test_engine, expire_on_commit=False) as session:
@@ -85,6 +87,7 @@ def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: En
     class ObservedProvider(FakeTextProvider):
         async def generate(self, request: TextRequest) -> TextResponse:
             calls.append((auth_sessions[-1].in_transaction(), read_sessions[-1].in_transaction()))
+            provider_inputs.append(request.text)
             return await super().generate(request)
 
     app = create_app()
@@ -108,16 +111,12 @@ def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: En
             profile_id=profile_id,
             document_id=document_id,
             session_factory=reading,
-            storage=cast(ResumeStorage, object()),
             intelligence=intelligence,
-            policy="synthetic-only",
-            job=JOB,
-            requirements=JOB_OUTPUT,
         )
         return result.model_dump()
 
     def observe(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
-        if "FROM resume_extractions" in statement:
+        if "resume_extractions" in statement.casefold():
             extraction_queries.append(statement)
 
     event.listen(test_engine, "before_cursor_execute", observe)
@@ -132,14 +131,17 @@ def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: En
                 response = client.post(path, headers={"X-CSRF-Token": login.json()["csrf_token"]})
                 if email.startswith("ai-other"):
                     assert response.status_code == 404
-                    assert not extraction_queries and not calls
+                    assert not extraction_queries and not calls and not provider_inputs
                 else:
                     assert response.status_code == 200
                     assert (
                         response.json()["original_sections"][0]["text"]
                         == "Criei relatórios em Python."
                     )
-                    assert len(extraction_queries) == 1
+                    assert not extraction_queries
                     assert calls == [(False, False)]
+                    assert len(provider_inputs) == 1
+                    assert "Criei relatórios em Python." in provider_inputs[0]
+                    assert PERSISTED_RESUME_SENTINEL not in provider_inputs[0]
     finally:
         event.remove(test_engine, "before_cursor_execute", observe)
