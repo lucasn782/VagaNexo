@@ -141,7 +141,8 @@ def test_synthetic_ai_session_and_ownership(db_session: Session, test_engine: En
                     assert not extraction_queries
                     assert calls == [(False, False)]
                     assert len(provider_inputs) == 1
-                    assert "Criei relatórios em Python." in provider_inputs[0]
+                    payload = json.loads(provider_inputs[0].split("RESUME_DATA=", 1)[1])
+                    assert payload["source_spans"][0]["text"] == "Criei relatórios em Python."
                     assert PERSISTED_RESUME_SENTINEL not in provider_inputs[0]
     finally:
         event.remove(test_engine, "before_cursor_execute", observe)
