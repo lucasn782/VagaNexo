@@ -13,6 +13,7 @@ on:
       - feat/resume-import
       - feat/auth-multitenancy
       - feat/account-lifecycle-security
+      - codex/ai-provider-a1-clean-20261210
 
 permissions:
   contents: read
